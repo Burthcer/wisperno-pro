@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
 )
 
 from src.ui import theme
+from src.ui.brand_panel import BrandPanel
+from src.ui.transitions import AnimatedStack
 from src.ui.settings_tab import SettingsTab
 from src.ui.history_tab import HistoryTab
 from src.ui.transforms_tab import TransformsTab
@@ -54,9 +56,10 @@ class MainWindow(QMainWindow):
         sidebar.setFixedWidth(220)
         sidebar.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Expanding)
         sidebar_layout = QVBoxLayout(sidebar)
-        sidebar_layout.setContentsMargins(0, 12, 0, 12)
+        sidebar_layout.setContentsMargins(0, 0, 0, 12)
         sidebar_layout.setSpacing(0)
-        sidebar_layout.addWidget(QLabel(APP_NAME, objectName="brand"))
+        sidebar_layout.addWidget(BrandPanel())
+        sidebar_layout.addSpacing(14)
 
         # A standalone action button, not a QListWidgetItem: nav items switch
         # the QStackedWidget's page, but Live Transcribe launches a separate
@@ -75,7 +78,7 @@ class MainWindow(QMainWindow):
         sidebar_layout.addWidget(QLabel(f"{APP_NAME} v{__version__}", objectName="versionFooter"))
         root.addWidget(sidebar, 0)  # stretch 0: never grows/shrinks past its fixed width
 
-        self.stack = QStackedWidget()
+        self.stack = AnimatedStack()  # pages fade/glide in when you switch tabs (src/ui/transitions.py)
         # A QStackedWidget's minimum width is its WIDEST page's, so one wide tab
         # made every tab wider than the window and the hidden-scrollbar area
         # below clipped their right side. Ignored = each page gets exactly the

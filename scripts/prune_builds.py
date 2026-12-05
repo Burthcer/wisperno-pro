@@ -33,6 +33,18 @@ def prune(final_app: Path = BASE_DIR / "Final App", keep: int = KEEP, dry_run: b
     return removed
 
 
+def remove_build_intermediates(base: Path = BASE_DIR) -> list:
+    """PyInstaller's `dist` and `build` folders are copies of what is already in `Final App/v<version>` (about 1.8 GB):
+    nothing reads them after the build, so they are deleted once the installer exists."""
+    removed = []
+    for name in ("dist", "build"):
+        folder = base / name
+        if folder.is_dir():
+            shutil.rmtree(folder, ignore_errors=True)
+            removed.append(folder)
+    return removed
+
+
 if __name__ == "__main__":
     dry = "--dry-run" in sys.argv
     gone = prune(dry_run=dry)

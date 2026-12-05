@@ -129,6 +129,7 @@ def test_boot_recovery_from_stuck_launch() -> None:
         engine = WispernoEngine(config_path=str(tmp_config))
         engine.config.model_preset = "turbo"  # simulate the preset that hung last launch
         engine.config.llm.model_path = "models/Qwen2.5-1.5B-Instruct-Q8_0.gguf"
+        engine._safe_fallback_preset = lambda: "standard"  # the switch only happens to a preset that is installed (see test_boot_recovery_preset)
         try:
             engine.start()  # recovery runs synchronously before the load threads spawn
             assert engine.config.model_preset == "standard", (

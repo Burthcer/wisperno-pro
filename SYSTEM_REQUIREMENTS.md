@@ -9,19 +9,18 @@
 
 Wisperno runs Whisper `large-v3-turbo` (STT) and a quantized local LLM
 (polish/transform) simultaneously on the GPU. Combined VRAM by preset,
-measured directly via `nvidia-smi`/`pynvml` (see `tests/benchmark_models.py`
-and `handoff.md`), not estimated:
+measured directly via `nvidia-smi`/`pynvml` (see `tests/benchmark_models.py`),
+not estimated:
 
-| Preset | Measured VRAM | Minimum GPU VRAM to run comfortably |
+| Preset | Measured GPU memory | GPU to run comfortably |
 |---|---|---|
-| Turbo Flagship (default) | ~3.5 GB | 4GB |
-| Standard | ~3.7 GB | 4GB |
+| Smart (Qwen3 4B) | ~4.15 GB | 6 GB or more |
 
-| VRAM available | Recommended preset |
+| GPU memory | What happens |
 |---|---|
-| 4GB+ | Turbo Flagship (default) or Standard |
-| 2-3GB | Turbo Flagship only, minimal headroom - close other GPU apps |
-| < 2GB / no CUDA GPU | CPU-compatibility fallback (automatic) - see below |
+| 6 GB+ | Smart, fully on the GPU |
+| 4-5 GB | Works if nothing else uses the GPU; lower the GPU layers in Settings if it fails to load |
+| < 2 GB / no CUDA GPU | CPU-compatibility fallback (automatic) - see below |
 
 Any NVIDIA GPU with a current driver and CUDA support works (GeForce GTX
 10-series and newer, RTX series, or equivalent Quadro/professional cards).
@@ -38,7 +37,7 @@ decade). This override is never written back to `config.yaml`.
 
 ## Disk Space
 
-- ~5GB total for the app + model weights (Whisper + one LLM preset): about 1.8GB of program files and 3GB of models.
+- About 6GB for the app and its models: about 1.8GB of program files, 1.6GB for Whisper and 2.5GB for Qwen3 4B.
 - The portable download itself (no models) is a few GB (PyTorch/CUDA/
   CTranslate2 runtime).
 

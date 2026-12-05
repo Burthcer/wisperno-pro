@@ -13,7 +13,7 @@ from src.ui import theme
 from src.ui.action_buttons import draw_icon
 
 CARD_W, CARD_H = 372, 218
-SHOW_SECONDS = 30
+SHOW_SECONDS = 12
 MAX_CHARS = 20000  # effectively the whole dictation: the preview scrolls (mouse wheel), and Copy copies all of it
 PAD = 18
 
@@ -86,7 +86,7 @@ class PasteCard(QWidget):
 
     def mouseMoveEvent(self, event) -> None:
         pos = event.position()
-        hover = "copy" if self._copy_rect.contains(pos) else "close" if self._close_rect.contains(pos) else ""
+        hover = "copy" if self._copy_rect.contains(pos) else "close" if self._close_hit().contains(pos) else ""
         if hover != self._hover:
             self._hover = hover
             self.update()
@@ -95,14 +95,21 @@ class PasteCard(QWidget):
         self._hover = ""
         self.update()
 
-    def mouseReleaseEvent(self, event) -> None:
-        if event.button() != Qt.MouseButton.LeftButton:
-            return
-        pos = event.position()
-        if self._copy_rect.contains(pos):
-            self._copy()
-        elif self._close_rect.contains(pos):
+    def _close_hit(self) -> QRectF:
+        """The x is drawn 26px wide but answers to the whole top-right corner, so it can't be missed."""
+        return self._close_rect.adjusted(-12, -12, 12, 12)
+
+    def mousePressEvent(self, event) -> None:
+        # Acts on PRESS, not release: a click relayed by remote desktop (or a slightly dragged one) still closes it.
+        if event.button() == Qt.MouseButton.RightButton:
             self.hide()
+        elif event.button() == Qt.MouseButton.LeftButton:
+            pos = event.position()
+            if self._close_hit().contains(pos):
+                self.hide()
+            elif self._copy_rect.contains(pos):
+                self._copy()
+        event.accept()
 
     def _font(self, size: float, weight: QFont.Weight) -> QFont:
         font = QFont(theme.FONT_FAMILY.split(",")[0].strip())

@@ -13,7 +13,7 @@ from src.config import get_base_dir
 
 def fallback_icon() -> QIcon:
     """The logo drawn in code (orange tile, near-black waveform) - used if the icon file is ever missing or
-    fails to load, so the app never shows a blank or generic icon. Same geometry as scripts/make_icon.py."""
+    fails to load, so the app never shows a blank or generic icon. A simpler stand-in for scripts/generate_icons.py."""
     from PySide6.QtCore import QRectF, Qt
     from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPixmap
 
@@ -25,8 +25,8 @@ def fallback_icon() -> QIcon:
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         p.scale(size / 256.0, size / 256.0)
         grad = QLinearGradient(0, 12, 0, 244)
-        grad.setColorAt(0, QColor("#FF7A3D"))
-        grad.setColorAt(1, QColor(ACCENT_PRIMARY))
+        grad.setColorAt(0, QColor(PERIWINKLE))
+        grad.setColorAt(1, QColor(COBALT))
         tile = QPainterPath()
         tile.addRoundedRect(QRectF(12, 12, 232, 232), 58, 58)
         p.fillPath(tile, grad)
@@ -51,79 +51,90 @@ def get_app_icon() -> QIcon:
             return icon
     return fallback_icon()
 
-# --- Floating pill ------------------------------------------------------
-# Same warm near-black as the dashboard (and the project website); it floats over
-# whatever app you're typing in, so it stays opaque-ish and hairline-bordered.
-PILL_BG = "#0C0C0B"
-PILL_BG_ALPHA = 0.94
-PILL_BORDER = "#2A2926"
-PILL_TEXT = "#AAA79E"
-PILL_TEXT_PRIMARY = "#ECEBE6"
-PILL_SURFACE = "#151513"           # inset areas (Live Transcription's text box)
-PILL_BUTTON = "#1E1D1B"
-PILL_BUTTON_HOVER = "#2A2926"
-# Capsule tint per state (the accent colour below carries the state's hue).
-PILL_BG_RECORDING = "#140E0B"
-PILL_BG_PROCESSING = "#120F0C"
-PILL_BG_TYPING = "#0F0F0E"
-PILL_BG_SUCCESS = "#0D1410"
-PILL_BG_WARNING = "#17130A"
-PILL_ACCENT = "#FF5714"            # filled buttons on the overlays (dark text 6.2:1)
-PILL_ACCENT_HOVER = "#FF7A3D"
-PILL_ON_ACCENT = "#0C0C0B"
-# The overlays (pill, Live Transcription window) use only PILL_* text and
-# surface colours, so the dashboard palette can change without touching them.
+# --- Palette ------------------------------------------------------------
+# The project's visual system (the comic-panel app icon): deep ink, warm paper text, cobalt and icy
+# periwinkle blues, one acid-lime highlight, and hard ink offset shadows instead of soft glows.
+INK_BLACK = "#17191D"
+INK_DEEP = "#101215"
+PAPER = "#F3F0E8"
+COBALT = "#285296"
+PERIWINKLE = "#A9C6FF"
+NAVY = "#162A48"            # text on periwinkle / lime fills
+LIME = "#DDEB79"
+PANEL_RAY = "#3464B2"
+LIME_WASH = "rgba(221, 235, 121, 0.10)"
+LIME_WASH_HOVER = "rgba(221, 235, 121, 0.18)"
+LIME_BORDER = "#4A5126"       # the lighter cobalt ray in the brand panels
 
-ACCENT_RECORDING = "#FF5714"       # brand orange - listening
-ACCENT_RECORDING_DIM = "#5A2410"
-ACCENT_PROCESSING = "#ECEBE6"      # warm white - transforming
-ACCENT_PROCESSING_DIM = "#3A3834"
-ACCENT_SUCCESS = "#5FD38D"         # injected
-ACCENT_ERROR = "#F5C542"           # yellow - init taking abnormally long / failed
+# --- Floating pill ------------------------------------------------------
+PILL_BG = INK_BLACK
+PILL_BG_ALPHA = 0.97
+PILL_BORDER = "#3C424B"
+PILL_BORDER_HOVER = PERIWINKLE
+PILL_BORDER_ACTIVE = LIME         # recording
+PILL_SHADOW = "#050607"           # the hard offset shadow
+PILL_TEXT = "#B3BAC4"
+PILL_TEXT_PRIMARY = PAPER
+PILL_SURFACE = "#22262C"          # inset areas (paste card preview, Live Transcription's text box)
+PILL_BUTTON = "#2A2F37"
+PILL_BUTTON_HOVER = "#3C424B"
+PILL_BG_RECORDING = INK_BLACK
+PILL_BG_PROCESSING = INK_BLACK
+PILL_BG_TYPING = INK_BLACK
+PILL_BG_SUCCESS = INK_BLACK
+PILL_BG_WARNING = "#221F14"
+PILL_ACCENT = PERIWINKLE          # filled buttons on the overlays (navy text)
+PILL_ACCENT_HOVER = "#C7DAFF"
+PILL_ON_ACCENT = NAVY
+PILL_HIGHLIGHT = LIME             # the live waveform, the open wand
+
+ACCENT_RECORDING = LIME
+ACCENT_RECORDING_DIM = "#4A5126"
+ACCENT_PROCESSING = PERIWINKLE
+ACCENT_PROCESSING_DIM = "#2C3A55"
+ACCENT_SUCCESS = LIME
+ACCENT_ERROR = "#F2C14E"
 
 # --- Main dashboard ---------------------------------------------------------
-# Taken from the project website: warm near-black canvas (#0c0c0b / #151513 /
-# #1e1d1b), warm off-white ink, hairline #2a2926 borders and ONE orange accent
-# (#ff5714) whose fills carry dark text. Contrast of every text/background pair
-# is checked in tests/test_ui_theme.py.
-BG_APP = "#0C0C0B"
-BG_SIDEBAR = "#0F0F0E"
-SIDEBAR_BORDER = "#2A2926"
-BG_CARD = "#151513"
-BG_CARD_HOVER = "#1E1D1B"
-BORDER_SUBTLE = "#2A2926"
-BORDER_STRONG = "#3E3C38"
-INPUT_BG = "#151513"
-INPUT_BORDER = "#2A2926"
-TEXT_PRIMARY = "#ECEBE6"
-TEXT_SECONDARY = "#AAA79E"
-TEXT_PLACEHOLDER = "#8A877E"
-INK = "#FF5714"                    # primary buttons / active filter pill (dark text: 6.6:1)
-INK_HOVER = "#FF7A3D"
-ON_INK = "#0C0C0B"                 # text on INK / ACCENT_PRIMARY fills
-ACCENT_PRIMARY = "#FF5714"
-ACCENT_PRIMARY_ACTIVE = "#FF7A3D"  # accent text on dark surfaces
-ACCENT_PRIMARY_HOVER = "#FF7A3D"
-ACCENT_PRIMARY_WASH = "rgba(255, 87, 20, 0.14)"
-ACCENT_SECONDARY = "#E3C07A"       # jargon/category badges
-BADGE_EMERALD = "#6FCF97"          # History "transform"/"live" badges
-DANGER = "#F26B5B"
-DANGER_WASH = "rgba(242, 107, 91, 0.10)"
-DANGER_WASH_HOVER = "rgba(242, 107, 91, 0.18)"
-DANGER_BORDER = "#5C2A24"
-SUCCESS = "#5FD38D"
-TOOLTIP_BG = "#1E1D1B"
-SCROLLBAR_HANDLE = "#34322F"
-VRAM_GRADIENT = "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #FF5714, stop:1 #FF9A3D)"
-RAM_GRADIENT = "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #6B6962, stop:1 #AAA79E)"
+# Contrast of every text/background pair is checked in tests/test_ui_theme.py.
+BG_APP = INK_BLACK
+BG_SIDEBAR = INK_DEEP
+SIDEBAR_BORDER = "#2C3138"
+BG_CARD = "#20242A"
+BG_CARD_HOVER = "#282D34"
+BORDER_SUBTLE = "#323840"
+BORDER_STRONG = "#4A515C"
+INPUT_BG = "#1C1F24"
+INPUT_BORDER = "#3C424B"
+TEXT_PRIMARY = PAPER
+TEXT_SECONDARY = "#B3BAC4"
+TEXT_PLACEHOLDER = "#8E96A1"
+INK = PERIWINKLE                   # primary buttons / active filter pill (navy text)
+INK_HOVER = "#C7DAFF"
+ON_INK = NAVY
+ACCENT_PRIMARY = PERIWINKLE
+ACCENT_PRIMARY_ACTIVE = "#C7DAFF"
+ACCENT_PRIMARY_HOVER = "#C7DAFF"
+ACCENT_PRIMARY_WASH = "rgba(169, 198, 255, 0.13)"
+ACCENT_SECONDARY = LIME            # jargon/category badges
+BADGE_EMERALD = "#9FE0B5"          # History "transform"/"live" badges
+DANGER = "#F28B7D"
+DANGER_WASH = "rgba(242, 139, 125, 0.10)"
+DANGER_WASH_HOVER = "rgba(242, 139, 125, 0.18)"
+DANGER_BORDER = "#5E2E28"
+SUCCESS = LIME
+TOOLTIP_BG = "#22262C"
+SCROLLBAR_HANDLE = "#3A4049"
+VRAM_GRADIENT = f"qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {COBALT}, stop:1 {PERIWINKLE})"
+RAM_GRADIENT = "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #5B636E, stop:1 #B3BAC4)"
 
 # System Usage: ring gauges (start, end colour) and the disk-space bar segments.
-GAUGE_TOTAL = ("#6B6962", "#AAA79E")   # everything using the resource
-GAUGE_APP = ("#FF5714", "#FF9A3D")     # Wisperno Pro's own share of it
-STORAGE_APP = "#FF5714"
-STORAGE_MODELS = "#E3C07A"
-STORAGE_HISTORY = "#6FCF97"
-STORAGE_RECORDINGS = "#AAA79E"
+GAUGE_TOTAL = ("#5B636E", "#B3BAC4")
+GAUGE_APP = (COBALT, PERIWINKLE)
+STORAGE_APP = PERIWINKLE
+STORAGE_MODELS = LIME
+STORAGE_HISTORY = "#9FE0B5"
+STORAGE_RECORDINGS = "#B3BAC4"
 
 
 def wash(hex_color: str, alpha: float = 0.14) -> str:
@@ -138,6 +149,7 @@ FONT_FAMILY = "Inter Tight, Segoe UI Variable Text, Segoe UI"
 FONT_FAMILY_DISPLAY = "Inter Tight, Segoe UI Variable Display, Segoe UI"
 FONT_FAMILY_NUMERIC = "Inter Tight, Segoe UI Variable Display, Segoe UI"  # big numbers (metrics)
 FONT_FAMILY_MONO = "JetBrains Mono, Cascadia Mono, Consolas, monospace"
+FONT_FAMILY_SERIF = "Source Serif 4, Georgia, Cambria, serif"  # the editorial accent (page titles)
 
 
 def load_fonts() -> None:
@@ -214,18 +226,18 @@ QLabel#brand {{
     padding: 8px 20px 12px 20px;
 }}
 QPushButton#liveTranscribeBtn {{
-    background-color: {DANGER_WASH};
-    border: 1px solid {DANGER_BORDER};
+    background-color: {LIME_WASH};
+    border: 1px solid {LIME_BORDER};
     border-radius: 16px;
     margin: 0 10px 12px 10px;
     padding: 9px 12px;
-    color: {DANGER};
+    color: {LIME};
     font-weight: 600;
     text-align: left;
 }}
 QPushButton#liveTranscribeBtn:hover {{
-    background-color: {DANGER_WASH_HOVER};
-    border-color: {DANGER};
+    background-color: {LIME_WASH_HOVER};
+    border-color: {LIME};
 }}
 QLabel#versionFooter {{
     color: {TEXT_PLACEHOLDER};
@@ -236,7 +248,7 @@ QLabel#versionFooter {{
 QFrame#card, QFrame#metricCard {{
     background-color: {BG_CARD};
     border: 1px solid {BORDER_SUBTLE};
-    border-radius: 12px;
+    border-radius: 10px;
 }}
 QLineEdit, QTextEdit, QPlainTextEdit, QComboBox, QSpinBox {{
     background-color: {INPUT_BG};
@@ -270,7 +282,7 @@ QComboBox QAbstractItemView {{
 QPushButton {{
     background-color: {BG_CARD};
     border: 1px solid {INPUT_BORDER};
-    border-radius: 12px;   /* pill-ish, but never more than half the button height: Qt then draws square corners */
+    border-radius: 6px;
     padding: 7px 16px;
     color: {TEXT_PRIMARY};
     font-weight: 500;
@@ -434,9 +446,9 @@ QProgressBar::chunk {{
 QLabel#metric {{ font-family: {FONT_FAMILY_NUMERIC}; font-size: 20pt; font-weight: 600; color: {TEXT_PRIMARY}; }}
 QLabel#metricLabel {{ color: {TEXT_SECONDARY}; font-family: {FONT_FAMILY_MONO}; font-size: 8pt; }}
 QLabel#sectionTitle {{
-    font-family: {FONT_FAMILY_DISPLAY};
-    font-size: 17pt;
-    font-weight: 700;
+    font-family: {FONT_FAMILY_SERIF};
+    font-size: 22pt;
+    font-weight: 400;
     color: {TEXT_PRIMARY};
     padding: 4px 0 8px 0;
 }}

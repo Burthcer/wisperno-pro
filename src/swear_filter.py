@@ -143,6 +143,44 @@ def unmask_profanity(text: str) -> str:
     return _MASKED_RE.sub(restore, text)
 
 
+# --- Neutral wording for tone rewrites ---------------------------------------------------------------------------
+# "Remove" mode deletes a swear word and can leave a hole ("kind of shit" -> "kind of."). A Polite / Professional /
+# Casual rewrite instead swaps it for neutral wording first, so the sentence stays whole and the model only has to
+# change the tone. Ordered: specific shapes first. The result contains no swear words.
+_COPULA = r"(?:is|was|are|were|be|been|looks?|looked|seems?|seemed|feels?|felt|sounds?|sounded|kind of|sort of|so|pretty|really|totally|just|such|very)"
+_DET = r"(?:the|this|that|these|those|some|any|all|my|your|his|her|their|our|of|with|about|for)"
+_NEUTRAL_RULES = [
+    (rf"\b(?:what|who|where|why|how)\s+the\s+(?:fuck|hell|shit)\b", None),  # handled below (keeps the question word)
+    (r"\bfuck\s+(?:this|that|it)\b", "forget \\g<0>"),
+    (r"\b(?:motherfucking|fucking|fuckin'?|goddamned|goddamn|damned|freaking|bloody)\s+", ""),  # intensifier: drop it
+    (r"\bfucked\s+up\b", "messed up"),
+    (r"\bfucked\b", "broken"),
+    (r"\b(?:motherfucker|fucker|fuckers|fuckwit|fuckhead|asshole|assholes|dumbass|jackass|dickhead|dick|bastard|shithead|bitch|cunt)s?\b", "jerk"),
+    (rf"\b({_COPULA}\s+)(?:bullshit|horseshit|shit|shitty|crap|crappy|shite|shitshow)\b", r"\1bad"),
+    (rf"\b({_DET}\s+)(?:bullshit|horseshit|shit|crap|shite|shitshow)\b", r"\1stuff"),
+    (r"\b(?:shitty|crappy)\b", "bad"),
+    (r"\b(?:bullshit|horseshit|shit|crap|shite|shitshow)\b[!.]?", ""),
+    (r"\b(?:dammit|damnit|goddammit|goddamnit|damn|wtf|fuck|fucks|fucking)\b[!.,]?", ""),
+    (r"\b(?:pissed off|pissed)\b", "annoyed"),
+    (r"\b(?:badass|kickass)\b", "great"),
+    (r"\b(?:ass|asses|smartass|fatass|piss|pissing|cock|cocks|pussy|pussies|whore|whores|slut|sluts)\b", ""),
+]
+_NEUTRAL_RES = [(re.compile(p, re.IGNORECASE), r) for p, r in _NEUTRAL_RULES if r is not None]
+_QUESTION_SWEAR_RE = re.compile(r"\b(what|who|where|why|how)\s+the\s+(?:fuck|hell|shit)\b", re.IGNORECASE)
+
+
+def neutralize_profanity(text: str) -> str:
+    """Swap swear words for neutral wording ("kind of shit" -> "kind of bad", "this fucking build" -> "this build").
+    Used before a tone rewrite; unlike the filter's Remove mode it keeps the sentence grammatical."""
+    if not text:
+        return text
+    text = unmask_profanity(text)
+    text = _QUESTION_SWEAR_RE.sub(r"\1 on earth", text)
+    for rx, repl in _NEUTRAL_RES:
+        text = rx.sub(repl, text)
+    return re.sub(r"[ \t]{2,}", " ", re.sub(r"\s+([,.!?])", r"\1", text)).strip()
+
+
 def _is_name(m) -> bool:
     """"Dick Cheney" / "Dick Van Dyke": a capitalised Dick followed by another
     capitalised word is a person, not the slang."""

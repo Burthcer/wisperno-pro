@@ -31,6 +31,7 @@ from PySide6.QtGui import QMouseEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 APP = QApplication.instance() or QApplication([])
+from src.ui.floating_pill import ACTIVE_W  # noqa: E402
 
 
 def _pill(**kwargs):
@@ -136,7 +137,8 @@ def test_drag_moves_the_pill_and_does_not_click() -> None:
     _drag(pill, -5000, -5000)
     from PySide6.QtGui import QGuiApplication
     geo = QGuiApplication.primaryScreen().availableGeometry()
-    assert pill.x() >= geo.left() and pill.y() >= geo.top(), (pill.x(), pill.y(), geo)
+    a = pill.anchor()
+    assert a.x() - ACTIVE_W / 2 >= geo.left() and a.y() - 18 >= geo.top(), (a, geo)  # the capsule stays on screen
     pill.close()
     logger.success("PASS: drag moves it, reports the spot, no click, stays on screen.")
 
@@ -157,7 +159,8 @@ def test_position_is_remembered_and_resettable() -> None:
 
     off_screen = _pill(position=[geo.x() + 99999, geo.y() + 99999])  # e.g. a monitor that was unplugged
     assert not off_screen.has_custom_position()
-    assert off_screen.x() >= 0 and off_screen.x() + off_screen.width() <= geo.width()
+    a = off_screen.anchor()
+    assert geo.left() <= a.x() <= geo.right() and geo.top() <= a.y() <= geo.bottom()
     off_screen.close()
     logger.success("PASS: restored, reset to default, off-screen position ignored.")
 
@@ -180,16 +183,17 @@ def test_cancel_and_finish_buttons() -> None:
     _click(pill, QPointF(pill.width() / 2.0, pill.height() / 2.0))  # the waveform itself does nothing
     assert got["cancel"] == 1 and got["finish"] == 1 and got["toggle"] == 0 and pill.state == "recording", got
 
-    _settle(pill, "mic_starting:POLISH")  # mic still opening: can cancel, nothing to finish yet
+    _settle(pill, "mic_starting:POLISH")  # mic still opening: the check still answers (the engine stops cleanly)
     _click(pill, pill._finish_rect.center())
-    assert got["finish"] == 1, got
+    assert got["finish"] == 2 and pill.state == "mic_starting", got
+    _settle(pill, "mic_starting:POLISH")
     _click(pill, pill._cancel_rect.center())
     assert got["cancel"] == 2, got
 
     _settle(pill, "processing")
     assert pill._cancel_rect.isEmpty() and pill._finish_rect.isEmpty(), "no buttons outside recording"
     pill.close()
-    logger.success("PASS: x cancels (also while the mic opens), check finishes only once live.")
+    logger.success("PASS: x cancels and the check finishes, also while the mic opens.")
 
 
 def test_waveform_follows_the_real_mic_level() -> None:
@@ -325,8 +329,8 @@ def test_engine_hotkey_tap_stops_a_pill_recording() -> None:
 
 
 def test_engine_click_ignored_when_busy_or_not_ready() -> None:
-    logger.info("--- Testing a pill click is ignored while loading/processing/live ---")
-    for attr, value in (("_engines_ready", False), ("_processing", True), ("_live_worker", object())):
+    logger.info("--- Testing a pill click is ignored while loading/live (a busy pipeline queues instead) ---")
+    for attr, value in (("_engines_ready", False), ("_live_worker", object())):
         engine, states, _ = _engine()
         setattr(engine, attr, value)
         engine.pill_toggle_dictation()

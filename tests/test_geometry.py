@@ -18,7 +18,7 @@ if str(BASE_DIR) not in sys.path:
 
 MIN_WIDTH = 40   # the idle capsule is a thin 46px strip; only toasts are wide
 MAX_WIDTH = 450
-MAX_HEIGHT = 34
+MAX_HEIGHT = 40
 
 STATES = ["loading", "idle", "mic_starting", "recording", "processing", "typing", "success", "selection_processing",
           "selection_success", "mode_changed", "error", "mic_error", "fallback_warning", "cpu_mode", "no_selection",
@@ -39,24 +39,23 @@ def test_pill_width_bounded_in_every_state() -> None:
 
     # Construction starts in the LOADING state (the small idle strip); the
     # STATES loop below covers every other state's width bound explicitly.
-    logger.info(f"After construction: width={pill.width()} height={pill.height()} pos=({pill.x()},{pill.y()})")
-    assert pill.width() <= MAX_WIDTH, f"Initial pill width {pill.width()} exceeds the {MAX_WIDTH}px ceiling."
-    assert pill.width() <= screen.width(), "Pill wider than the screen at construction."
+    # The window is a fixed transparent canvas; the capsule drawn inside it is what must stay small.
+    from src.ui.floating_pill import WIN_W, WIN_H
+    assert (pill.width(), pill.height()) == (WIN_W, WIN_H), "the window never resizes"
+    assert pill.capsule_rect().width() <= MAX_WIDTH
 
     for state in STATES:
         pill._set_state(state)
         pill._width_current = pill._width_target  # settle the animated width immediately for inspection
         pill._height_current = pill._height_target
-        pill.resize(int(pill._width_current), int(pill._height_current))
-        pill._reposition()
-        logger.info(f"{state}: width={pill.width()} pos=({pill.x()},{pill.y()})")
-
-        assert pill.width() <= screen.width(), f"[{state}] pill width {pill.width()} exceeds screen width {screen.width()}."
-        assert pill.width() <= MAX_WIDTH, f"[{state}] pill width {pill.width()} exceeds the {MAX_WIDTH}px ceiling."
-        assert pill.width() >= MIN_WIDTH, f"[{state}] pill width {pill.width()} is implausibly small."
-        assert 10 <= pill.height() <= MAX_HEIGHT, f"[{state}] pill height {pill.height()} out of range."
-        assert pill.height() <= PILL_H
-        assert pill.x() >= 0 and pill.x() + pill.width() <= screen.width(), f"[{state}] pill runs off-screen horizontally."
+        cap = pill.capsule_rect()
+        logger.info(f"{state}: capsule={cap.width():.0f}x{cap.height():.0f}")
+        assert cap.width() <= MAX_WIDTH, f"[{state}] capsule width {cap.width()} exceeds the {MAX_WIDTH}px ceiling."
+        assert cap.width() >= MIN_WIDTH, f"[{state}] capsule width {cap.width()} is implausibly small."
+        assert 8 <= cap.height() <= MAX_HEIGHT, f"[{state}] capsule height {cap.height()} out of range."
+        assert (pill.width(), pill.height()) == (WIN_W, WIN_H), f"[{state}] the window resized"
+        a = pill.anchor()
+        assert 0 <= a.x() - cap.width() / 2 and a.x() + cap.width() / 2 <= screen.width(), f"[{state}] capsule off-screen"
 
     logger.success(f"PASS: pill width stayed within [{MIN_WIDTH}, {MAX_WIDTH}]px (screen is {screen.width()}px) across all {len(STATES)} states.")
 

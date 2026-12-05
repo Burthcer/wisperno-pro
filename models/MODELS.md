@@ -28,19 +28,12 @@ Whisper speech-to-text (required for all presets):
 
 Local LLM (pick ONE preset to match `config/config.yaml`'s `model_preset`):
 
-| Preset | Hugging Face repo | Filename | Size | VRAM |
+| Preset | Hugging Face repo | Filename | Size | VRAM (with Whisper) |
 |---|---|---|---|---|
-| **Turbo Flagship (default)** | `bartowski/Qwen2.5-1.5B-Instruct-GGUF` | `Qwen2.5-1.5B-Instruct-Q8_0.gguf` | ~1.6 GB | ~3.5 GB |
-| Standard | `bartowski/Qwen2.5-3B-Instruct-GGUF` | `Qwen2.5-3B-Instruct-Q4_K_M.gguf` | ~1.9 GB | ~3.7 GB |
+| **Smart** | `bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF` | `Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf` | ~2.5 GB | ~4 GB |
 
-`config/config.yaml` in this folder already ships pre-configured for the
-default (Turbo Flagship) - the table above only matters if you switch
-presets or the models/ folder needs re-populating.
-
-Download the file for your chosen preset from Hugging Face and place it
-directly in this `models/` folder, next to this file. Also grab the fallback
-model used automatically if your primary file is missing:
-`bartowski/Llama-3.2-3B-Instruct-GGUF` -> `Llama-3.2-3B-Instruct-Q4_K_M.gguf`.
+`config/config.yaml` already points at it. Download the file from Hugging Face and place it directly in this
+`models/` folder, next to this file.
 
 Whichever preset you use, `config/config.yaml`'s `model_preset` /
 `llm.model_path` must point at the matching filename - switch presets from

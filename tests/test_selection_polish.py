@@ -124,7 +124,7 @@ def test_no_selection_exits_cleanly_without_saving() -> None:
     states, results, errors = _run_worker(injector, transformer, None, mode="polish", system_prompt="irrelevant")
 
     assert not errors, f"SelectionPolishWorker raised on empty selection: {errors}"
-    assert states == ["selection_processing", "idle"], f"Unexpected state sequence: {states}"
+    assert states == ["selection_processing", "no_selection"], f"Unexpected state sequence: {states}"
     assert not results, "result_ready fired despite nothing being selected"
     assert injector.injected is None, "inject_text() was called despite nothing being selected"
     logger.success("PASS: no selection exits cleanly with no paste and no saved result.")
