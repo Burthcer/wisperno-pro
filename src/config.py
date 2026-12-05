@@ -137,6 +137,11 @@ class LLMConfig(BaseModel):
     )
     kv_cache_quantization: bool = Field(default=True, description="Q8_0-quantize the KV cache (type_k/type_v=8) to save VRAM; requires flash attention")
     temperature: float = Field(default=0.0, description="Sampling temperature (0.0 = greedy, deterministic)")
+    lora_path: str = Field(
+        default="models/personal-clean-lora.gguf",
+        description="Optional personal LoRA adapter for Auto-clean (trained on your own dictations, never shipped). "
+                    "Used only if the file exists; then Auto-clean runs without the built-in examples, as it was trained.",
+    )
     max_tokens: int = Field(default=4096, description="Maximum generated output tokens")
     flash_attn: bool = Field(
         default=True,

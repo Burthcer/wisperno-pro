@@ -165,6 +165,7 @@ It installs next to the original Wisperno without touching it.
 ## What is new in 1.8
 
 - **Auto-clean.** Every dictation now gets a light edit, like a careful editor would make, instead of being pasted almost raw. Spoken points become bullets and answers become a numbered list, automatically.
+- **Real lists.** In browsers, Notion and the Claude and ChatGPT apps, those bullets and numbers paste as real formatted lists. Everywhere else they paste as clean plain text.
 - **A smarter engine.** The cleanup now runs on Qwen3 4B, which actually follows the rules. The old small models often handed your text back untouched. It still fits in about 4 GB of graphics memory, and a normal dictation is cleaned in well under a second.
 - **The wand works.** Polish, Grammar Correct and the tones really rewrite the selected text now. If nothing is selected, or there is nothing to change, the pill tells you instead of doing nothing.
 - **A rebuilt pill.** No more flicker, jumps or cut-off square edges. Clicks land even over remote desktop. It uses no power while it sits still, and a message on it goes away when you click it.

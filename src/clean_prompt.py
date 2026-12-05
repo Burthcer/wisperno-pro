@@ -97,10 +97,11 @@ CLEAN_EXAMPLES = (
 TRANSCRIPT_LEAD_IN = "Dictation:"
 
 
-def build_messages(text: str, system_prompt: str = CLEAN_SYSTEM_PROMPT) -> list:
-    """Chat messages for one dictation: the fixed prompt and examples first (a cacheable prefix), then the text."""
+def build_messages(text: str, system_prompt: str = CLEAN_SYSTEM_PROMPT, examples: bool = True) -> list:
+    """Chat messages for one dictation: the fixed prompt and examples first (a cacheable prefix), then the text.
+    A personal adapter was trained without the examples, so it gets none (examples=False)."""
     messages = [{"role": "system", "content": system_prompt}]
-    for raw, clean in CLEAN_EXAMPLES:
+    for raw, clean in CLEAN_EXAMPLES if examples else ():
         messages.append({"role": "user", "content": f"{TRANSCRIPT_LEAD_IN}\n{raw}"})
         messages.append({"role": "assistant", "content": clean})
     messages.append({"role": "user", "content": f"{TRANSCRIPT_LEAD_IN}\n{text.strip()}"})

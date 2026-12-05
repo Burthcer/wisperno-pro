@@ -552,6 +552,7 @@ class Transformer:
         self.active_model_name: Optional[str] = None
         self.active_model_layers: Optional[int] = None
         self.last_fallback_applied = False  # set by _transform_chunk; read by workers.py to warn the user
+        self.adapter_active = False  # a personal Auto-clean adapter is loaded (see _lora_kwargs)
         # Mutable, not baked into a closure: Settings can flip this live via
         # set_profanity_filter() with no engine/model restart needed - it only
         # affects a post-processing step on the final text, not inference.
@@ -610,6 +611,7 @@ class Transformer:
                 n_batch=self.config.n_batch,
                 flash_attn=self.config.flash_attn,
                 chat_format="gemma" if self.config.chat_style == "gemma" else None,
+                **self._lora_kwargs(),
                 verbose=False,
                 **kv_kwargs,
             )
@@ -619,6 +621,14 @@ class Transformer:
         except Exception as e:
             logger.error(f"Failed to initialize llama-cpp LLM '{model_path}': {e}")
             return None
+
+    def _lora_kwargs(self) -> dict:
+        """The personal Auto-clean adapter, if its file is installed (it is never part of a public build)."""
+        path = self._resolve_path(self.config.lora_path) if self.config.lora_path else ""
+        self.adapter_active = bool(path) and os.path.exists(path)
+        if self.adapter_active:
+            logger.info(f"Personal Auto-clean adapter: {os.path.basename(path)}")
+        return {"lora_path": path} if self.adapter_active else {}
 
     def _load_llm(self) -> Optional[Llama]:
         """
@@ -964,7 +974,7 @@ class Transformer:
         t0 = time.perf_counter()
         try:
             response = self.llm.create_chat_completion(
-                messages=build_messages(text, self._with_vocabulary(CLEAN_SYSTEM_PROMPT)),
+                messages=build_messages(text, self._with_vocabulary(CLEAN_SYSTEM_PROMPT), examples=not self.adapter_active),
                 temperature=0.0, top_p=1.0, max_tokens=min(3072, int(len(text.split()) * 2.2) + 64),
                 stop=["<|im_end|>", "<|endoftext|>", "\n\n\n\n"],
             )
@@ -972,7 +982,8 @@ class Transformer:
             if self.profanity_filter == "allow" and profanity_was_censored(text, result):
                 # The model's training still pulls it towards dropping swear words now and then; one firm retry.
                 messages = build_messages(text, self._with_vocabulary(CLEAN_SYSTEM_PROMPT) + (
-                    "\n\nIMPORTANT: keep every swear word the user said, exactly where they said it."))
+                    "\n\nIMPORTANT: keep every swear word the user said, exactly where they said it."),
+                    examples=not self.adapter_active)
                 retry = self.llm.create_chat_completion(
                     messages=messages, temperature=0.0, top_p=1.0,
                     max_tokens=min(3072, int(len(text.split()) * 2.2) + 64), stop=["<|im_end|>", "<|endoftext|>"])

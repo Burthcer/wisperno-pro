@@ -154,6 +154,17 @@ class TextInjector:
                 time.sleep(0.03 * (attempt + 1))  # brief backoff before retrying
         return False
 
+    def _write_clipboard(self, text: str) -> bool:
+        """Plain text, plus an HTML copy when the text has a list and the target app pastes rich text (src/rich_paste.py),
+        so those apps get real bullets and numbering."""
+        from src import rich_paste
+        from src.app_context import foreground_app
+
+        if rich_paste.has_list(text) and foreground_app() in rich_paste.RICH_APPS:
+            if rich_paste.set_clipboard(text, rich_paste.to_html(text)):
+                return True
+        return self._clip_copy_with_retry(text)
+
     def _copy_and_verify(self, text: str, timeout_ms: int = 100) -> bool:
         """
         Write `text` to the clipboard and poll read-back until it matches, so we
@@ -163,7 +174,7 @@ class TextInjector:
         must NOT paste, since doing so would inject stale clipboard contents.
         A read-back timeout is logged but still allows the paste to proceed.
         """
-        if not self._clip_copy_with_retry(text):
+        if not self._write_clipboard(text):
             return False
         deadline = time.perf_counter() + (timeout_ms / 1000.0)
         while time.perf_counter() < deadline:
