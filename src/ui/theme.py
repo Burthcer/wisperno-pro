@@ -250,6 +250,10 @@ QFrame#card, QFrame#metricCard {{
     border: 1px solid {BORDER_SUBTLE};
     border-radius: 10px;
 }}
+QFrame#metricCard {{
+    border-right: 4px solid {PILL_SHADOW};
+    border-bottom: 4px solid {PILL_SHADOW};
+}}
 QLineEdit, QTextEdit, QPlainTextEdit, QComboBox, QSpinBox {{
     background-color: {INPUT_BG};
     border: 1px solid {INPUT_BORDER};

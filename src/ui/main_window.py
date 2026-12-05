@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.ui import theme
+from src.ui import comic
 from src.ui.brand_panel import BrandPanel
 from src.ui.transitions import AnimatedStack
 from src.ui.settings_tab import SettingsTab
@@ -132,6 +133,8 @@ class MainWindow(QMainWindow):
             self.stack.addWidget(page)
         self.nav.currentRowChanged.connect(self._on_nav_changed)
         self.nav.setCurrentRow(0)
+
+        comic.decorate(self)  # title marker strokes and hard ink shadows (src/ui/comic.py)
 
         engine.history_added.connect(lambda _row: self.history_tab.refresh_when_visible())
 

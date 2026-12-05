@@ -148,7 +148,7 @@ class HistoryTab(QWidget):
         self.metrics_row = QHBoxLayout()
         self.metrics_row.setSpacing(0)
         metrics_frame = QFrame()
-        metrics_frame.setObjectName("card")
+        metrics_frame.setObjectName("metricCard")
         metrics_frame.setLayout(self.metrics_row)
         layout.addWidget(metrics_frame)
 

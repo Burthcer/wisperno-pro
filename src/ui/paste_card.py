@@ -16,6 +16,7 @@ CARD_W, CARD_H = 372, 218
 SHOW_SECONDS = 12
 MAX_CHARS = 20000  # effectively the whole dictation: the preview scrolls (mouse wheel), and Copy copies all of it
 PAD = 18
+SHADOW = 4  # px of hard offset shadow at the right and bottom edges
 
 
 class PasteCard(QWidget):
@@ -31,9 +32,9 @@ class PasteCard(QWidget):
         self._pop = 1.0
         self._hover = ""
         self._scroll = 0.0
-        self._copy_rect = QRectF(PAD, CARD_H - 56, CARD_W - 2 * PAD, 40)
-        self._close_rect = QRectF(CARD_W - PAD - 26, 14, 26, 26)
-        self._preview_rect = QRectF(PAD, 60, CARD_W - 2 * PAD, CARD_H - 128)
+        self._copy_rect = QRectF(PAD, CARD_H - SHADOW - 56, CARD_W - SHADOW - 2 * PAD, 40)
+        self._close_rect = QRectF(CARD_W - SHADOW - PAD - 26, 14, 26, 26)
+        self._preview_rect = QRectF(PAD, 60, CARD_W - SHADOW - 2 * PAD, CARD_H - SHADOW - 128)
         self._timer = QTimer(self, singleShot=True, interval=SHOW_SECONDS * 1000)
         self._timer.timeout.connect(self.hide)
         self._anim = QVariantAnimation(self, duration=260, startValue=0.6, endValue=1.0)
@@ -121,10 +122,14 @@ class PasteCard(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
-        # card
+        # card, over a hard ink offset shadow (the pill's comic-panel look)
+        body = QRectF(0.5, 0.5, CARD_W - 1 - SHADOW, CARD_H - 1 - SHADOW)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(theme.PILL_SHADOW))
+        p.drawRoundedRect(body.translated(SHADOW, SHADOW), 18, 18)
         p.setPen(QPen(QColor(theme.PILL_BORDER), 1))
         p.setBrush(QColor(theme.PILL_BG))
-        p.drawRoundedRect(QRectF(0.5, 0.5, CARD_W - 1, CARD_H - 1), 18, 18)
+        p.drawRoundedRect(body, 18, 18)
 
         # status dot + title + subtitle
         p.setPen(Qt.PenStyle.NoPen)
