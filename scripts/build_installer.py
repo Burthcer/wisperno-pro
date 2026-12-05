@@ -117,9 +117,11 @@ def main() -> None:
     print("Cleaning up the staging directory...")
     shutil.rmtree(staging_dir, ignore_errors=True)
 
-    from prune_builds import prune  # keep only the newest versions in Final App (no stale-copy pile-up)
+    from prune_builds import prune, remove_build_intermediates  # keep only the newest versions in Final App
     for old in prune():
         print(f"Removed old build: {old.name}")
+    for folder in remove_build_intermediates():
+        print(f"Removed build intermediate: {folder.name}")
 
     print("\n" + "=" * 70)
     print(f" Installer built: {setup_exe.name} + {len(volumes) - 1} volume(s) ({total_gb:.2f} GB total)")

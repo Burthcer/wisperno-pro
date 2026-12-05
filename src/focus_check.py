@@ -35,10 +35,10 @@ _NEVER_TEXT = {
     50037,  # TitleBar
     50038,  # Separator
 }
-_PANE, _WINDOW = 50033, 50032
-# Containers and labels: when one of these has focus and exposes no text or value, nothing can be typed into it. Measured
-# in Edge: web inputs are always Edit (50004); a focused Group/Custom/Pane/Text is just a page area. Terminals and word
-# processors still pass because they expose a text pattern.
+_PANE, _WINDOW, _DOCUMENT = 50033, 50032, 50030
+# Containers: a Text/Custom/Group/Pane/Window with focus. Only "no text box" inside the desktop shell. Measured in the
+# field (v1.7 logs): WhatsApp, Claude, ChatGPT, Edge and Antigravity all report their message box as a bare Pane, and the
+# paste landed every time, so outside the shell a container is treated as a text box.
 _CONTAINER_TYPES = {50020, 50025, 50026, _PANE, _WINDOW}  # Text, Custom, Group, Pane, Window
 _EDITABLE = {50003, 50004}  # ComboBox, Edit: always a place to type
 # A bare pane / window only counts as "no text box" in the desktop shell (explorer.exe: the desktop, the taskbar, a
@@ -53,12 +53,14 @@ def is_text_target(control_type: int, has_text_pattern: bool, has_value_pattern:
     whose value (the address) is READ-ONLY - that is the "no text box" case inside browsers and Electron apps."""
     if control_type in _EDITABLE:
         return True
-    if has_value_pattern and value_read_only:
+    if control_type == _DOCUMENT and has_value_pattern and value_read_only:
         return False
     if has_text_pattern or has_value_pattern:
         return True
-    if control_type in _NEVER_TEXT or control_type in _CONTAINER_TYPES:
+    if control_type in _NEVER_TEXT:
         return False
+    if control_type in _CONTAINER_TYPES:
+        return process.lower() not in _SHELL_PROCESSES
     return True
 
 
@@ -79,7 +81,7 @@ def _inspect_focus() -> bool:
             return False
 
     process = ""
-    if kind in (_PANE, _WINDOW):
+    if kind in _CONTAINER_TYPES:
         try:
             import psutil
 

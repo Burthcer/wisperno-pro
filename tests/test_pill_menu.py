@@ -54,9 +54,9 @@ def test_hover_shows_mic_and_wand_and_they_work() -> None:
     assert resting._width_target == fp.IDLE_W, "not hovered: the small resting strip"
 
     pill = _hovered_pill(click_action="none")  # even with "click does nothing" the explicit buttons work
-    assert pill.width() == fp.HOVER_W and pill.height() == fp.HOVER_H
+    assert pill._width_current == fp.HOVER_W and pill._height_current == fp.HOVER_H
     assert not pill._mic_rect.isEmpty() and not pill._wand_rect.isEmpty()
-    assert pill._mic_rect.right() < pill._wand_rect.left() and pill._wand_rect.right() <= pill.width()
+    assert pill._mic_rect.right() < pill._wand_rect.left() and pill._wand_rect.right() <= pill.capsule_rect().right()
     got = _collect(pill)
     menu_requests, apply_requests = [], []
     pill.transform_menu_requested.connect(lambda: menu_requests.append(1))
@@ -75,7 +75,7 @@ def test_hover_shows_mic_and_wand_and_they_work() -> None:
     assert not pill._chevron_rect.isEmpty()
     _click(pill, pill._chevron_rect.center())
     assert menu_requests == [1] and apply_requests == [1], "the arrow = choose the transform"
-    _click(pill, QPointF(pill.width() - 1.0, 1.0))  # a gap: falls back to the 'click does nothing' setting
+    _click(pill, QPointF(pill.capsule_rect().right() - 1.0, pill.capsule_rect().top() + 1.0))  # a gap: falls back to the 'click does nothing' setting
     assert got["toggle"] == 1 and menu_requests == [1] and apply_requests == [1]
     pill.close()
     logger.success("PASS: hover grows the pill; mic dictates, wand transforms, the arrow opens the menu, gaps obey the click setting.")

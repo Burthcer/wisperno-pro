@@ -21,11 +21,11 @@ def test_only_supported_presets_ship() -> None:
     from src.presets import BENCHMARK_MATRIX, DEFAULT_PRESET, MODEL_PRESETS
 
     logger.info("--- Testing the shipped preset lineup ---")
-    assert set(MODEL_PRESETS) == {"turbo", "standard"}, sorted(MODEL_PRESETS)
+    assert set(MODEL_PRESETS) == {"smart"}, sorted(MODEL_PRESETS)
     assert DEFAULT_PRESET in MODEL_PRESETS
     assert {row["key"] for row in BENCHMARK_MATRIX} == set(MODEL_PRESETS)
-    assert all(row["gpu_total_mb"] < 4096 for row in BENCHMARK_MATRIX), "every preset must stay under 4GB"
-    logger.success("PASS: Turbo Flagship + Standard only, both under 4GB.")
+    assert all(row["gpu_total_mb"] < 4400 for row in BENCHMARK_MATRIX), "the engine must stay around 4GB"
+    logger.success("PASS: Smart only, around 4GB with Whisper.")
 
 
 def test_shipped_config_uses_a_supported_preset() -> None:
@@ -45,10 +45,12 @@ def test_retired_presets_migrate() -> None:
 
     logger.info("--- Testing retired presets migrate to a supported one ---")
     cases = {
-        "flagship": ("standard", "models/Qwen2.5-3B-Instruct-Q8_0.gguf"),
-        "eco": ("standard", "models/wisperno-custom-v1.gguf"),
-        "gemma_beta": ("turbo", "models/gemma-2-2b-it-Q4_K_M.gguf"),
-        "something_unknown": ("turbo", "models/whatever.gguf"),
+        "flagship": ("smart", "models/Qwen2.5-3B-Instruct-Q8_0.gguf"),
+        "eco": ("smart", "models/wisperno-custom-v1.gguf"),
+        "gemma_beta": ("smart", "models/gemma-2-2b-it-Q4_K_M.gguf"),
+        "turbo": ("smart", "models/Qwen2.5-1.5B-Instruct-Q8_0.gguf"),
+        "standard": ("smart", "models/Qwen2.5-3B-Instruct-Q4_K_M.gguf"),
+        "something_unknown": ("smart", "models/whatever.gguf"),
     }
     for old_key, (expected, old_path) in cases.items():
         config = load_config()
@@ -77,7 +79,7 @@ def test_retired_presets_migrate() -> None:
         config = load_config()
         config.model_preset = key
         assert migrate_removed_preset(config) is None, f"'{key}' is supported and must not be migrated"
-    logger.success("PASS: Flagship/Eco -> Standard, Gemma Beta/unknown -> Turbo Flagship; supported presets untouched.")
+    logger.success("PASS: every retired preset -> Smart; the supported preset is untouched.")
 
 
 def run_all_tests() -> None:

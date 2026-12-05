@@ -18,13 +18,14 @@ Wisperno Pro turns your voice into clean, typed text in any app on your Windows 
 ## Use it in three steps
 
 1. **Press `Ctrl` + `Alt`** (or click the little pill) and start talking.
-2. **Press it again.** Your words are tidied up and typed into the app you were using.
+2. **Press it again, or click the pill's ✓.** Your words are cleaned up and typed into the app you were using. It never stops on its own.
 3. **Need text rewritten?** Select it, click the pill's wand, and it is rewritten right there.
 
 ## What you get
 
-- **Clean writing**, not a messy transcript: no "um"s, fixed corrections, tidy lists and paragraphs.
-- **Rewrite with one click**: more polite, more professional, more casual, or shorter.
+- **Clean writing**, not a messy transcript. Auto-clean works like a careful editor: the "um"s, repeats and false starts go, grammar is fixed, and your own words stay.
+- **It hears the shape of what you say.** Talk through a few points and you get bullets. Answer several questions and you get a numbered list. Change topic and you get a new paragraph.
+- **Rewrite with one click**: Polish, more polite, more professional, more casual, or shorter.
 - **Your own words**: teach it names and jargon, and add shortcuts that type long text for you.
 - **A history of everything you said**, with copy, pin and favorite.
 - **Total privacy**: no account, no cloud, no tracking.
@@ -153,21 +154,23 @@ You can change every shortcut in Settings.
 
 ## Install
 
-1. Download **all** the `WispernoPro-Setup` files from the release into **one folder** (one small `.exe` and three `.bin` files, about 4.9 GB together).
+1. Download **all** the `WispernoPro-Setup` files from the release into **one folder** (one small `.exe` and four `.bin` files, about 6.1 GB together).
 2. Double-click the `.exe`.
 3. Press `Ctrl` + `Alt` and talk.
 
-**You need:** Windows 11, an NVIDIA graphics card with 4 GB or more of memory, and about 5 GB of free space. The first start can take a minute. After that it opens in a few seconds.
+**You need:** Windows 11, an NVIDIA graphics card with 6 GB or more of memory (the app uses about 4.2 GB of it), and about 7 GB of free space. The first start can take a minute. After that it opens in a few seconds.
 
 It installs next to the original Wisperno without touching it.
 
-## What is new
+## What is new in 1.8
 
-- **Sounds work** (Windows had silently muted the app).
-- **Tone rewrites**: Polite, Professional, Casual, Concise.
-- **The wand** rewrites the text you selected, and the arrow picks how.
-- **A card that saves your text** when nothing could take it.
-- **Closing the window quits the app** (you can change this in Settings).
+- **Auto-clean.** Every dictation now gets a light edit, like a careful editor would make, instead of being pasted almost raw. Spoken points become bullets and answers become a numbered list, automatically.
+- **A smarter engine.** The cleanup now runs on Qwen3 4B, which actually follows the rules. The old small models often handed your text back untouched. It still fits in about 4 GB of graphics memory, and a normal dictation is cleaned in well under a second.
+- **The wand works.** Polish, Grammar Correct and the tones really rewrite the selected text now. If nothing is selected, or there is nothing to change, the pill tells you instead of doing nothing.
+- **A rebuilt pill.** No more flicker, jumps or cut-off square edges. Clicks land even over remote desktop. It uses no power while it sits still, and a message on it goes away when you click it.
+- **The "nothing was pasted" card only shows when nothing was pasted.** WhatsApp, Claude, ChatGPT and browsers no longer trigger it by mistake, and it closes the moment you press its ×.
+- **Recording stops only when you stop it.** The 5-second silence auto-stop is now off by default.
+- **A new look**: ink, cobalt, periwinkle and lime, with a comic-panel icon.
 
 ---
 

@@ -78,20 +78,13 @@ def main():
     # 1. Download Whisper model
     download_whisper_model(config.whisper.model_name)
 
-    # 2. Download primary LLM model (e.g. Qwen 2.5 7B Instruct)
+    # 2. Download the language model (the Smart engine, Qwen3 4B)
     download_llm_model(
         repo_id=config.llm.repo_id,
         filename=config.llm.filename,
         local_dir=models_dir,
     )
 
-    # 3. Download lightweight fallback LLM model, used automatically if the
-    #    primary model isn't on disk yet (e.g. still mid-download).
-    download_llm_model(
-        repo_id=config.llm.fallback_repo_id,
-        filename=config.llm.fallback_filename,
-        local_dir=models_dir,
-    )
 
     logger.success("All required models are verified and ready for offline inference!")
 

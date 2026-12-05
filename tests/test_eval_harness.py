@@ -52,7 +52,7 @@ def test_wav_round_trip_and_save() -> None:
 
     logger.info("--- Testing WAV save/load ---")
     audio = (0.5 * np.sin(np.linspace(0, 200 * np.pi, 16000))).astype(np.float32)
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         with mock.patch.object(test_recordings, "get_app_data_dir", lambda: Path(tmp)):
             wav = test_recordings.save_recording(audio, "um hello", "Hello.")
         assert wav.parent == Path(tmp) / "recordings"
@@ -79,7 +79,7 @@ def test_eval_script_end_to_end() -> None:
     fake_module = types.ModuleType("src.transcriber")
     fake_module.Transcriber = FakeTranscriber
 
-    with tempfile.TemporaryDirectory() as tmp:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         folder = Path(tmp)
         silence = np.zeros(16000, dtype=np.float32)
         write_wav(folder / "a.wav", silence)

@@ -15,7 +15,7 @@ MODE_LABELS = {"polish": "Polish", "prompt_engineer": "Prompt Engineer", "bullet
 
 
 def build_icon() -> QIcon:
-    """The app logo (orange waveform tile - see scripts/make_icon.py); a drawn
+    """The app logo (see scripts/generate_icons.py); a drawn
     mic-dot glyph if the asset is missing."""
     try:
         from src.ui.theme import get_app_icon

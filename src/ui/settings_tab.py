@@ -20,6 +20,7 @@ from src import audio_cues
 from src.app_context import STYLE_LABELS, STYLES
 from src.presets import BENCHMARK_MATRIX, DEFAULT_PRESET, MODEL_PRESETS
 from src.ui import theme
+from src.ui.transitions import animate_tabs
 from src.ui.scroll_utils import make_scrollable_layout
 from src.ui.floating_pill import POSITION_PRESETS
 from src.ui.shortcut_recorder import KeySequenceRecorder
@@ -164,6 +165,7 @@ class SettingsTab(QWidget):
         layout.setContentsMargins(28, 22, 28, 22)
         layout.addWidget(_label_title("Settings"))
         self.sub_tabs = QTabWidget()
+        animate_tabs(self.sub_tabs)  # the Settings tabs glide in too
         self.sub_tabs.setUsesScrollButtons(True)
         layout.addWidget(self.sub_tabs)
 
@@ -378,13 +380,13 @@ class _GeneralSettings(QWidget):
 
         g, v = _group("Auto-stop")
         self.auto_silence_cb = _no_wheel(QComboBox())
-        self.auto_silence_cb.addItem("Off - I'll stop it myself", 0)
+        self.auto_silence_cb.addItem("Off, I'll stop it myself (default)", 0)
         self.auto_silence_cb.addItem("3 seconds", 3)
-        self.auto_silence_cb.addItem("5 seconds (default)", 5)
+        self.auto_silence_cb.addItem("5 seconds", 5)
         self.auto_silence_cb.addItem("8 seconds", 8)
         self.auto_silence_cb.addItem("10 seconds", 10)
         current_idx = self.auto_silence_cb.findData(engine.config.audio.auto_silence_seconds)
-        self.auto_silence_cb.setCurrentIndex(current_idx if current_idx >= 0 else 2)
+        self.auto_silence_cb.setCurrentIndex(current_idx if current_idx >= 0 else 0)
         self.auto_silence_cb.currentIndexChanged.connect(
             lambda _i: engine.set_auto_silence_seconds(self.auto_silence_cb.currentData())
         )
@@ -462,7 +464,7 @@ class _GeneralSettings(QWidget):
 
         # ---------- Writing ----------
         g, v = _group("Cleanup")
-        self.auto_llm_polish_cb = QCheckBox("Smart cleanup with the local AI")
+        self.auto_llm_polish_cb = QCheckBox("Auto-clean every dictation")
         self.auto_llm_polish_cb.setChecked(engine.config.auto_llm_polish)
         self.auto_llm_polish_cb.setToolTip(
             "On (default): dictation is cleaned by your active AI engine - filler words, \"wait no\" "
@@ -471,8 +473,9 @@ class _GeneralSettings(QWidget):
             "Always off in CPU Compatibility Mode (no usable GPU), where it would be too slow."
         )
         self.auto_llm_polish_cb.stateChanged.connect(lambda s: engine.set_auto_llm_polish(s != 0))
-        v.addWidget(_check_row(self.auto_llm_polish_cb, "Removes filler words, fixes \"wait no\" corrections and formats lists. "
-                                                        "Short, clean phrases stay instant. Turn off for rule-based formatting only."))
+        v.addWidget(_check_row(self.auto_llm_polish_cb, "Removes fillers, repeats and false starts, fixes grammar, and turns spoken "
+                                                        "points into bullets and answers into a numbered list. Keeps your words "
+                                                        "and your swearing. Polish (the wand) is the bigger rewrite."))
         self.dictation_transform_cb = QCheckBox("Also run the chosen transform on every dictation")
         self.dictation_transform_cb.setChecked(engine.config.dictation_uses_transform)
         self.dictation_transform_cb.stateChanged.connect(lambda s: engine.set_dictation_uses_transform(s != 0))
@@ -1208,7 +1211,7 @@ class _AdvancedSettings(QWidget):
         table = QGridLayout()
         table.setHorizontalSpacing(18)
         table.setVerticalSpacing(6)
-        headers = ["Tier", "GPU total*", "RAM", "Tokens/s", "100w Latency", "Fidelity"]
+        headers = ["Tier", "GPU total*", "RAM", "Tokens/s", "100w Latency"]
         for col, text in enumerate(headers):
             lbl = QLabel(text)
             lbl.setStyleSheet(f"color: {theme.TEXT_SECONDARY}; font-weight: 600; font-size: 8pt;")
@@ -1220,7 +1223,6 @@ class _AdvancedSettings(QWidget):
                 f"{bench['ram_mb'] / 1024:.1f} GB",
                 f"{bench['tok_s']:.1f}",
                 f"{bench['latency_100w_s']:.2f}s",
-                f"{bench['fidelity_pct']:.1f}%",
             ]
             for col, text in enumerate(values):
                 lbl = QLabel(text)

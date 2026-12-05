@@ -24,30 +24,40 @@ sys.path.insert(0, str(BASE_DIR))
 
 ICON_SIZES = [16, 32, 48, 64, 128, 256]
 
-# Wisperno Pro: the original's purple "W" mark, with a gold ring and a gold
-# "PRO" badge so the two apps are easy to tell apart on the taskbar and in
-# the Start Menu (the ring alone still reads at 16px, where text can't).
+# Wisperno Pro, v1.8: a comic-panel look. Slanted comic panels in ink, cobalt and icy periwinkle with
+# halftone dots, a paper-white voice waveform with an ink keyline and a hard ink offset shadow, the lime speech-bubble
+# "period", and a slanted lime PRO tag. Drawn in a 108-unit box (the Android adaptive-icon grid it comes from) and
+# clipped to a rounded tile.
 SVG_SOURCE = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <defs>
-    <linearGradient id="mark" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#818CF8"/>
-      <stop offset="55%" stop-color="#6366F1"/>
-      <stop offset="100%" stop-color="#A855F7"/>
-    </linearGradient>
-    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#FDE68A"/>
-      <stop offset="100%" stop-color="#F59E0B"/>
-    </linearGradient>
-  </defs>
-  <circle cx="128" cy="128" r="120" fill="#12121A"/>
-  <circle cx="128" cy="128" r="120" fill="none" stroke="url(#gold)" stroke-width="8"/>
-  <path d="M 66 70 L 96 170 L 128 98 L 160 170 L 190 70"
-        fill="none" stroke="url(#mark)" stroke-width="17"
-        stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M 200 42 L 204 52 L 214 56 L 204 60 L 200 70 L 196 60 L 186 56 L 196 52 Z" fill="url(#mark)"/>
-  <rect x="70" y="182" width="116" height="46" rx="23" fill="url(#gold)"/>
-  <text x="128" y="216" text-anchor="middle" font-family="Arial, Helvetica, DejaVu Sans, sans-serif"
-        font-size="34" font-weight="bold" fill="#12121A" letter-spacing="3">PRO</text>
+  <defs><clipPath id="tile"><rect x="0" y="0" width="108" height="108" rx="25"/></clipPath></defs>
+  <g transform="translate(12 12) scale(2.148)">
+    <g clip-path="url(#tile)">
+      <path fill="#17191D" d="M0,0h108v108h-108z"/>
+      <path fill="#285296" d="M0,0 L68,0 L58,74 L0,81 Z"/>
+      <path fill="#1F427A" d="M0,56 L61,49 L58,74 L0,81 Z"/>
+      <path fill="#3464B2" d="M0,0 L28,0 L0,22 Z"/>
+      <path fill="#315FA8" d="M40,0 L56,0 L0,43 L0,33 Z"/>
+      <path fill="#A9C6FF" d="M73.5,0 L108,0 L108,45 L66.5,50.5 Z"/>
+      <path fill="#285296" d="M82,0 L87.5,0 L71,49.9 L66.5,50.5 Z"/>
+      <path fill="#285296" d="M94,0 L97.2,0 L83.5,48.2 L80.5,48.6 Z"/>
+      <path fill="#222731" d="M65.8,56 L108,50.5 L108,108 L58.8,108 Z"/>
+      <g fill="#313A4B"><circle cx="74" cy="84" r="1.8"/><circle cx="83" cy="83" r="1.8"/><circle cx="92" cy="82" r="1.8"/><circle cx="70" cy="92" r="1.8"/><circle cx="79" cy="91" r="1.8"/><circle cx="88" cy="90" r="1.8"/><circle cx="97" cy="89" r="1.8"/></g>
+      <path fill="#1E2532" d="M0,86.5 L57.2,79.5 L53.4,108 L0,108 Z"/>
+      <rect x="20.5" y="48.5" width="6.0" height="16" rx="3" fill="#0B0C0E"/>
+      <rect x="29.9" y="41.5" width="6.0" height="30" rx="3" fill="#0B0C0E"/>
+      <rect x="39.3" y="35.5" width="6.0" height="42" rx="3" fill="#0B0C0E"/>
+      <rect x="48.7" y="43.5" width="6.0" height="26" rx="3" fill="#0B0C0E"/>
+      <rect x="58.1" y="49.5" width="6.0" height="14" rx="3" fill="#0B0C0E"/>
+      <rect x="17.0" y="45.0" width="6.0" height="16" rx="3" fill="#FCFAF5" stroke="#17191D" stroke-width="1.6"/>
+      <rect x="26.4" y="38.0" width="6.0" height="30" rx="3" fill="#FCFAF5" stroke="#17191D" stroke-width="1.6"/>
+      <rect x="35.8" y="32.0" width="6.0" height="42" rx="3" fill="#FCFAF5" stroke="#17191D" stroke-width="1.6"/>
+      <rect x="45.2" y="40.0" width="6.0" height="26" rx="3" fill="#FCFAF5" stroke="#17191D" stroke-width="1.6"/>
+      <rect x="54.6" y="46.0" width="6.0" height="14" rx="3" fill="#FCFAF5" stroke="#17191D" stroke-width="1.6"/>
+      <path fill="#0B0C0E" d="M80.5,59.5 C85.8,59.5 89.8,63.3 89.8,68.3 C89.8,73.3 85.8,77.1 80.5,77.1 C78.6,77.1 76.9,76.6 75.5,75.8 L69.8,78.8 L72.2,72.9 C71.5,71.5 71.2,70 71.2,68.3 C71.2,63.3 75.2,59.5 80.5,59.5 Z"/>
+      <path fill="#DDEB79" stroke="#17191D" stroke-width="2.4" stroke-linejoin="round" d="M77.5,56.5 C82.8,56.5 86.8,60.3 86.8,65.3 C86.8,70.3 82.8,74.1 77.5,74.1 C75.6,74.1 73.9,73.6 72.5,72.8 L66.8,75.8 L69.2,69.9 C68.5,68.5 68.2,67 68.2,65.3 C68.2,60.3 72.2,56.5 77.5,56.5 Z"/>
+      <text x="34" y="100" transform="skewX(-10)" font-family="Inter Tight" font-size="10" font-weight="bold" letter-spacing="1.2" fill="#DDEB79">PRO</text>
+    </g>
+  </g>
 </svg>
 """
 
@@ -60,17 +70,28 @@ def render_svg_to_pngs(svg_path: Path) -> dict:
     from PySide6.QtSvg import QSvgRenderer
     from PySide6.QtWidgets import QApplication
 
+    from PySide6.QtCore import QRectF
+    from PySide6.QtGui import QFontDatabase, QPainterPath
+
     QApplication.instance() or QApplication([])
+    QFontDatabase.addApplicationFont(str(BASE_DIR / "assets" / "fonts" / "InterTight-Variable.ttf"))  # the PRO tag
     renderer = QSvgRenderer(str(svg_path))
 
+    from PySide6.QtCore import Qt
+
     pngs = {}
-    for size in ICON_SIZES:
-        img = QImage(size, size, QImage.Format.Format_ARGB32)
-        img.fill(0)
-        painter = QPainter(img)
+    for size in ICON_SIZES + [512]:
+        big = QImage(size * 4, size * 4, QImage.Format.Format_ARGB32)  # draw big, shrink smoothly: crisper small sizes
+        big.fill(0)
+        painter = QPainter(big)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        tile = QPainterPath()  # Qt's SVG renderer ignores clipPath, so the rounded tile is clipped here
+        k = size * 4 / 256
+        tile.addRoundedRect(QRectF(12 * k, 12 * k, 232 * k, 232 * k), 54 * k, 54 * k)
+        painter.setClipPath(tile)
         renderer.render(painter)
         painter.end()
+        img = big.scaled(size, size, Qt.AspectRatioMode.IgnoreAspectRatio, Qt.TransformationMode.SmoothTransformation)
 
         buf = QByteArray()
         qbuf = QBuffer(buf)
@@ -114,8 +135,8 @@ def main() -> None:
         (BASE_DIR / "assets", "icon"),  # mission-named path
     ]:
         dest_dir.mkdir(parents=True, exist_ok=True)
-        write_ico(pngs, dest_dir / f"{name}.ico")
-        (dest_dir / f"{name}.png").write_bytes(pngs[256])
+        write_ico({k: v for k, v in pngs.items() if k in ICON_SIZES}, dest_dir / f"{name}.ico")
+        (dest_dir / f"{name}.png").write_bytes(pngs[512])
         print(f"Wrote {dest_dir / f'{name}.ico'} ({sorted(pngs.keys())}) and {dest_dir / f'{name}.png'}")
 
 

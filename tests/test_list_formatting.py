@@ -109,7 +109,9 @@ def test_polish_prompts_carry_the_list_rule() -> None:
 
     logger.info("--- Testing both Polish prompts include the LISTS rule ---")
     assert "LISTS" in load_config().prompts["polish"]
-    assert "LISTS" in next(t for t in DEFAULT_TRANSFORMS if t["id"] == "polish")["system_prompt"]
+    assert "one item per line" in next(t for t in DEFAULT_TRANSFORMS if t["id"] == "polish")["system_prompt"]
+    from src.clean_prompt import CLEAN_SYSTEM_PROMPT
+    assert "one item per line" in CLEAN_SYSTEM_PROMPT and "number the items" in CLEAN_SYSTEM_PROMPT
     logger.success("PASS: config.yaml and the Alt+C transform both describe list formatting.")
 
 

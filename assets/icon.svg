@@ -1,11 +1,31 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
-  <defs><linearGradient id="tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF7A3D"/><stop offset="1" stop-color="#FF5714"/></linearGradient></defs>
-  <rect x="12" y="12" width="232" height="232" rx="58" fill="url(#tile)"/>
-  <rect x="62.1" y="81.6" width="19.2" height="48.8" rx="9.6" fill="#0C0C0B"/>
-  <rect x="90.3" y="63.1" width="19.2" height="85.8" rx="9.6" fill="#0C0C0B"/>
-  <rect x="118.4" y="46.1" width="19.2" height="119.9" rx="9.6" fill="#0C0C0B"/>
-  <rect x="146.5" y="69.7" width="19.2" height="72.5" rx="9.6" fill="#0C0C0B"/>
-  <rect x="174.6" y="84.5" width="19.2" height="42.9" rx="9.6" fill="#0C0C0B"/>
-  <rect x="74" y="172" width="108" height="44" rx="22" fill="#0C0C0B"/>
-  <text x="128" y="203" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="30" font-weight="bold" letter-spacing="2.5" fill="#FF5714">PRO</text>
+  <defs><clipPath id="tile"><rect x="0" y="0" width="108" height="108" rx="25"/></clipPath></defs>
+  <g transform="translate(12 12) scale(2.148)">
+    <g clip-path="url(#tile)">
+      <path fill="#17191D" d="M0,0h108v108h-108z"/>
+      <path fill="#285296" d="M0,0 L68,0 L58,74 L0,81 Z"/>
+      <path fill="#1F427A" d="M0,56 L61,49 L58,74 L0,81 Z"/>
+      <path fill="#3464B2" d="M0,0 L28,0 L0,22 Z"/>
+      <path fill="#315FA8" d="M40,0 L56,0 L0,43 L0,33 Z"/>
+      <path fill="#A9C6FF" d="M73.5,0 L108,0 L108,45 L66.5,50.5 Z"/>
+      <path fill="#285296" d="M82,0 L87.5,0 L71,49.9 L66.5,50.5 Z"/>
+      <path fill="#285296" d="M94,0 L97.2,0 L83.5,48.2 L80.5,48.6 Z"/>
+      <path fill="#222731" d="M65.8,56 L108,50.5 L108,108 L58.8,108 Z"/>
+      <g fill="#313A4B"><circle cx="74" cy="84" r="1.8"/><circle cx="83" cy="83" r="1.8"/><circle cx="92" cy="82" r="1.8"/><circle cx="70" cy="92" r="1.8"/><circle cx="79" cy="91" r="1.8"/><circle cx="88" cy="90" r="1.8"/><circle cx="97" cy="89" r="1.8"/></g>
+      <path fill="#1E2532" d="M0,86.5 L57.2,79.5 L53.4,108 L0,108 Z"/>
+      <rect x="20.5" y="48.5" width="6.0" height="16" rx="3" fill="#0B0C0E"/>
+      <rect x="29.9" y="41.5" width="6.0" height="30" rx="3" fill="#0B0C0E"/>
+      <rect x="39.3" y="35.5" width="6.0" height="42" rx="3" fill="#0B0C0E"/>
+      <rect x="48.7" y="43.5" width="6.0" height="26" rx="3" fill="#0B0C0E"/>
+      <rect x="58.1" y="49.5" width="6.0" height="14" rx="3" fill="#0B0C0E"/>
+      <rect x="17.0" y="45.0" width="6.0" height="16" rx="3" fill="#FCFAF5" stroke="#17191D" stroke-width="1.6"/>
+      <rect x="26.4" y="38.0" width="6.0" height="30" rx="3" fill="#FCFAF5" stroke="#17191D" stroke-width="1.6"/>
+      <rect x="35.8" y="32.0" width="6.0" height="42" rx="3" fill="#FCFAF5" stroke="#17191D" stroke-width="1.6"/>
+      <rect x="45.2" y="40.0" width="6.0" height="26" rx="3" fill="#FCFAF5" stroke="#17191D" stroke-width="1.6"/>
+      <rect x="54.6" y="46.0" width="6.0" height="14" rx="3" fill="#FCFAF5" stroke="#17191D" stroke-width="1.6"/>
+      <path fill="#0B0C0E" d="M80.5,59.5 C85.8,59.5 89.8,63.3 89.8,68.3 C89.8,73.3 85.8,77.1 80.5,77.1 C78.6,77.1 76.9,76.6 75.5,75.8 L69.8,78.8 L72.2,72.9 C71.5,71.5 71.2,70 71.2,68.3 C71.2,63.3 75.2,59.5 80.5,59.5 Z"/>
+      <path fill="#DDEB79" stroke="#17191D" stroke-width="2.4" stroke-linejoin="round" d="M77.5,56.5 C82.8,56.5 86.8,60.3 86.8,65.3 C86.8,70.3 82.8,74.1 77.5,74.1 C75.6,74.1 73.9,73.6 72.5,72.8 L66.8,75.8 L69.2,69.9 C68.5,68.5 68.2,67 68.2,65.3 C68.2,60.3 72.2,56.5 77.5,56.5 Z"/>
+      <text x="34" y="100" transform="skewX(-10)" font-family="Inter Tight" font-size="10" font-weight="bold" letter-spacing="1.2" fill="#DDEB79">PRO</text>
+    </g>
+  </g>
 </svg>

@@ -95,6 +95,7 @@ def _run_worker(raw, mode, system_prompt=None, use_direct=False):
     transcriber = mock.Mock(); transcriber.transcribe.return_value = raw
     transformer = mock.Mock(); transformer.profanity_filter = "allow"
     transformer.transform.return_value = "LLM OUTPUT"
+    transformer.clean.return_value = "LLM OUTPUT"
     transformer.transform_with_prompt.return_value = "LLM OUTPUT"
     injector = mock.Mock(); injector.inject_text.return_value = True
     worker = InferenceWorker(
@@ -114,7 +115,7 @@ def test_worker_skips_llm_for_short_clean_polish() -> None:
     assert pasted == "Sounds good, see you at 3." and not t.transform_with_prompt.called, pasted
 
     pasted, t = _run_worker("um so see you at 3 wait no 4", "polish")
-    assert pasted == "LLM OUTPUT" and t.transform.called
+    assert pasted == "LLM OUTPUT" and t.clean.called, "dictation is Auto-cleaned"
 
     pasted, t = _run_worker("fix the login bug", "prompt_engineer")  # other modes always use their prompt
     assert pasted == "LLM OUTPUT" and t.transform.called

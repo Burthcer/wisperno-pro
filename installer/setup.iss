@@ -5,7 +5,7 @@
 ; which passes /DMyAppVersion=<version> read from src/__version__.py - never hardcode
 ; a version here, it would drift out of sync with the actual build.
 #ifndef MyAppVersion
-  #define MyAppVersion "1.6.1"
+  #define MyAppVersion "1.8.0"
 #endif
 #define MyAppName "Wisperno Pro"
 #define MyAppPublisher "Wisperno Pro"
@@ -74,6 +74,11 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 ; upgraded PC would keep 3.6 GB of dead weight. Only these two folders are removed - never settings, history or models.
 Type: filesandordirs; Name: "{app}\_internal\torch"
 Type: filesandordirs; Name: "{app}\_internal\torchaudio"
+; v1.8 ships one language model (Qwen3 4B, the Smart engine). The retired Turbo / Standard / fallback models would
+; otherwise stay on disk forever (about 5.7 GB).
+Type: files; Name: "{app}\models\Qwen2.5-1.5B-Instruct-Q8_0.gguf*"
+Type: files; Name: "{app}\models\Qwen2.5-3B-Instruct-Q4_K_M.gguf*"
+Type: files; Name: "{app}\models\Llama-3.2-3B-Instruct-Q4_K_M.gguf*"
 
 [Files]
 ; App binaries + PyInstaller runtime deps - always refreshed on upgrade.
@@ -112,7 +117,7 @@ Type: filesandordirs; Name: "{app}\logs"
 
 [Messages]
 WelcomeLabel1=Welcome to the [name] Setup Wizard
-WelcomeLabel2=This will install [name/ver] on your computer. It installs alongside the original Wisperno and does not change or replace it.%n%nWisperno Pro - Local Ultra-Fast Dictation & Voice Intelligence.%n100%% Private, Offline Speech-to-Text Powered by Whisper & Local SLMs. No audio or text ever leaves this machine.%n%nThis installation requires approximately 8.5 GB of free disk space for the application and its offline neural network models (speech recognition + local language model).%n%nIt is recommended that you close all other applications before continuing.
+WelcomeLabel2=This will install [name/ver] on your computer. It installs alongside the original Wisperno and does not change or replace it.%n%nWisperno Pro - Local Ultra-Fast Dictation & Voice Intelligence.%n100%% Private, Offline Speech-to-Text Powered by Whisper & Local SLMs. No audio or text ever leaves this machine.%n%nThis installation requires about 7 GB of free disk space for the application and its offline neural network models (speech recognition + local language model).%n%nIt is recommended that you close all other applications before continuing.
 ; This app isn't code-signed, so Windows Defender/SmartScreen scans the newly-
 ; extracted exe + its DLLs the first time it's ever run - measured at ~26s of
 ; apparent "nothing happening" before the very first log line, vs. 2s on every

@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 from src.ui import theme
+from src.ui.transitions import AnimatedStack
 from src.ui.action_buttons import IconButton
 from src.ui.shortcut_recorder import KeySequenceRecorder
 from src.branding import APP_NAME
@@ -59,7 +60,7 @@ class TransformsTab(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
 
-        self.stack = QStackedWidget()
+        self.stack = AnimatedStack()
         layout.addWidget(self.stack)
 
         self.hub = _TransformsHub(engine, self._open_editor)

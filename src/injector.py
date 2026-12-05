@@ -253,7 +253,7 @@ class TextInjector:
             logger.error("Could not dispatch Ctrl+C to copy the selection.")
             return None
 
-        deadline = time.perf_counter() + 0.3
+        deadline = time.perf_counter() + 0.7  # Electron apps and remote sessions can be slow to answer Ctrl+C
         while time.perf_counter() < deadline:
             try:
                 current = pyperclip.paste()

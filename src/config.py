@@ -77,7 +77,7 @@ class AudioConfig(BaseModel):
                      "being spoken when the key comes up isn't cut off. 0 = stop immediately.",
     )
     auto_silence_seconds: int = Field(
-        default=5,
+        default=0,
         description="Auto-stop recording (and commit/paste) after this many seconds of continuous "
                      "silence following real speech. 0 = disabled (manual stop only). Applies to "
                      "whichever dictation trigger started the recording.",
@@ -122,12 +122,12 @@ class LLMConfig(BaseModel):
     # but directly answered "can you explain python pointers to me" instead of
     # cleaning it (so did Qwen2.5-1.5B) - a correctness violation of Wisperno's
     # core "never answer, only clean" mandate that no throughput number outweighs.
-    repo_id: str = Field(default="bartowski/Qwen2.5-3B-Instruct-GGUF", description="Hugging Face repo ID")
-    filename: str = Field(default="Qwen2.5-3B-Instruct-Q4_K_M.gguf", description="GGUF model filename")
-    model_path: str = Field(default="models/Qwen2.5-3B-Instruct-Q4_K_M.gguf", description="Local GGUF model path")
+    repo_id: str = Field(default="bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF", description="Hugging Face repo ID")
+    filename: str = Field(default="Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf", description="GGUF model filename")
+    model_path: str = Field(default="models/Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf", description="Local GGUF model path")
     n_gpu_layers: int = Field(default=-1, description="Layers offloaded to GPU VRAM; -1 = all layers (100% GPU, zero PCIe/CPU offload - the model comfortably fits VRAM budget at this size)")
     n_threads: int = Field(default=16, description="CPU threads - moot at n_gpu_layers=-1 (nothing runs on CPU), kept for the fallback model / a user manually lowering the GPU-layer slider")
-    n_ctx: int = Field(default=8192, description="Context window length in tokens - headroom for long-form dictation/selection chunks; costs ~76MB VRAM over 4096 on a 3B Q4_K_M model, measured")
+    n_ctx: int = Field(default=4096, description="Context window length in tokens - headroom for long-form dictation/selection chunks; costs ~76MB VRAM over 4096 on a 3B Q4_K_M model, measured")
     n_batch: int = Field(
         default=1024,
         description="Prompt batch size - larger cuts prompt-prefill time (TTFT) on a cold/prompt-switch call; "
@@ -155,14 +155,6 @@ class LLMConfig(BaseModel):
         "llama-cpp-python==0.2.90), so the 'gemma' style instead folds the system prompt into the first user "
         "turn itself before formatting, matching Gemma's native <start_of_turn>user/<end_of_turn> template.",
     )
-
-    # Lightweight fallback used automatically when the primary model file isn't
-    # present on disk (e.g. still downloading). Llama-3.2-3B-Instruct - NOT
-    # immune to the same conversational-trap drift as the primary (see above),
-    # but it's a temporary stopgap only, not the shipped default.
-    fallback_repo_id: str = Field(default="bartowski/Llama-3.2-3B-Instruct-GGUF", description="Hugging Face repo ID for the fallback model")
-    fallback_filename: str = Field(default="Llama-3.2-3B-Instruct-Q4_K_M.gguf", description="Fallback GGUF model filename")
-    fallback_model_path: str = Field(default="models/Llama-3.2-3B-Instruct-Q4_K_M.gguf", description="Local fallback GGUF model path")
 
 
 class InjectorConfig(BaseModel):
@@ -284,9 +276,9 @@ class AppConfig(BaseModel):
                      "CPU Compatibility Mode, where the LLM is too slow for dictation.",
     )
     model_preset: str = Field(
-        default="standard",
+        default="smart",
         description=(
-            "Selected Engine Preset key ('turbo' | 'standard' - see "
+            "Selected Engine Preset key ('smart' - see "
             "src/presets.py:MODEL_PRESETS). The llm.* fields below are the actual "
             "source of truth for what loads; this just remembers which named preset they "
             "came from so the Settings dropdown re-selects the right entry on next launch, "

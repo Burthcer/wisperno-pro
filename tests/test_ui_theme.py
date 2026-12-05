@@ -42,7 +42,7 @@ def contrast(fg: str, bg: str) -> float:
 def test_palette_is_dark() -> None:
     logger.info("--- Testing the dashboard palette is dark ---")
     for name in ("BG_APP", "BG_SIDEBAR", "BG_CARD", "BG_CARD_HOVER", "INPUT_BG", "PILL_BG"):
-        assert _luminance(getattr(theme, name)) < 0.02, f"{name} {getattr(theme, name)} is not a dark surface"
+        assert _luminance(getattr(theme, name)) < 0.03, f"{name} {getattr(theme, name)} is not a dark surface"
     assert _luminance(theme.TEXT_PRIMARY) > 0.7, "primary text must be light on the dark surfaces"
     logger.success("PASS: surfaces dark, text light.")
 
@@ -106,14 +106,15 @@ def test_bug_fix_rules_kept() -> None:
 
 
 def test_palette_is_the_website_palette() -> None:
-    logger.info("--- Testing the palette is the project website's ---")
-    # --bg/--bg2/--bg3/--ink/--ink2/--hair/--acc from the site's portfolio3d.css.
-    assert (theme.BG_APP, theme.BG_CARD, theme.BG_CARD_HOVER) == ("#0C0C0B", "#151513", "#1E1D1B")
-    assert (theme.TEXT_PRIMARY, theme.TEXT_SECONDARY, theme.BORDER_SUBTLE) == ("#ECEBE6", "#AAA79E", "#2A2926")
-    assert theme.INK == theme.ACCENT_PRIMARY == theme.PILL_ACCENT == "#FF5714"
-    # Orange fills carry the dark ink (white on #ff5714 is only 3.2:1).
-    assert contrast(theme.ON_INK, theme.INK) >= 4.5 and contrast("#FFFFFF", theme.INK) < 4.5
-    logger.success("PASS: warm near-black surfaces, off-white ink, hairlines, one orange accent.")
+    logger.info("--- Testing the palette is the project palette ---")
+    # --paper(dark)/--ink(dark)/--muted(dark)/--blue(dark)/--lime/--on-blue from the site's tokens.css.
+    assert theme.BG_APP == theme.PILL_BG == "#17191D"
+    assert (theme.TEXT_PRIMARY, theme.TEXT_SECONDARY) == ("#F3F0E8", "#B3BAC4")
+    assert theme.INK == theme.ACCENT_PRIMARY == theme.PILL_ACCENT == "#A9C6FF"
+    assert theme.ACCENT_RECORDING == theme.PILL_HIGHLIGHT == "#DDEB79"
+    # Periwinkle fills carry the navy ink.
+    assert contrast(theme.ON_INK, theme.INK) >= 4.5
+    logger.success("PASS: ink surfaces, paper text, periwinkle accent, lime highlight.")
 
 
 def test_site_fonts_are_bundled_and_load() -> None:
