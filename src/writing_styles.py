@@ -40,44 +40,38 @@ class WritingStyle(NamedTuple):
     system_prompt: str
 
 
+# Professional / Polite / Casual / Concise are the SAME rewrites as the Transforms-hub tones: one set of prompts, so the
+# HUD (Alt+V) and the wand/hotkeys behave identically.
+from src.database import _TONE_RULES, _TONE_TRANSFORMS  # noqa: E402
+
+_TONE_PROMPTS = {t["id"].replace("tone_", "", 1): t["system_prompt"] for t in _TONE_TRANSFORMS}
+
 WRITING_STYLES: List[WritingStyle] = [
     WritingStyle(
         "professional", "Professional", "💼", "1",
-        _BASE_RULES + (
-            "Crisp, clear, grammatically flawless, and authoritative - suitable for executive "
-            "communication, formal emails, reports, and workplace chats. Remove filler words and "
-            "casual phrasing; use precise, confident language."
-        ),
+        _TONE_PROMPTS["professional"],
     ),
     WritingStyle(
         "polite", "Polite", "🤝", "2",
-        _BASE_RULES + (
-            "Diplomatic, warm, courteous, and respectful. Soften any blunt or terse phrasing, and add "
-            "natural expressions of gratitude or deference where appropriate - suitable for customer "
-            "service, feedback, or a delicate request."
-        ),
+        _TONE_PROMPTS["polite"],
     ),
     WritingStyle(
         "casual", "Casual", "💬", "3",
-        _BASE_RULES + (
-            "Natural, conversational, friendly, and approachable - like a quick message to a "
-            "teammate or friend. Avoid stiff or overly formal phrasing, but keep it clear."
-        ),
+        _TONE_PROMPTS["casual"],
     ),
     WritingStyle(
         "emojify", "Emojify", "✨", "4",
-        _BASE_RULES + (
+        _TONE_RULES + "TONE: Emojify. " + (
             "Expressive and lively. Naturally weave a small number of relevant, tasteful emojis into "
             "key phrases - enough to add warmth and personality, never so many that it overwhelms "
-            "readability. Keep the wording itself natural and conversational."
+            "readability. Keep the wording itself natural and conversational. You MUST include at least two emojis.\n\n"
+            "Example input: great job everyone the launch went really well\n"
+            "Example output: Great job everyone \U0001F389 The launch went really well \U0001F680"
         ),
     ),
     WritingStyle(
         "concise", "Concise", "⚡", "5",
-        _BASE_RULES + (
-            "Direct and punchy. Eliminate fluff, hedging, and wordiness while preserving every "
-            "essential fact - say the same thing in noticeably fewer words."
-        ),
+        _TONE_PROMPTS["concise"],
     ),
 ]
 

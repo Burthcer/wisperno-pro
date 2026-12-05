@@ -37,6 +37,25 @@ def test_card_copies_and_shows() -> None:
     logger.success("PASS: Copy copies, close closes, nothing is copied until you choose.")
 
 
+def test_card_always_closes() -> None:
+    """The bug: the card often could not be closed (small x, acted only on release)."""
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+    from src.ui.paste_card import PasteCard
+
+    card = PasteCard()
+    card.show_for("text", QPoint(600, 700))
+    near = card._close_rect.topLeft().toPoint() - QPoint(8, 8)  # just outside the drawn x
+    QTest.mousePress(card, Qt.MouseButton.LeftButton, pos=near)
+    assert not card.isVisible(), "a press near the x closes it, no release needed"
+    card.show_for("text", QPoint(600, 700))
+    QTest.mousePress(card, Qt.MouseButton.RightButton, pos=card._preview_rect.center().toPoint())
+    assert not card.isVisible(), "a right-click anywhere closes it"
+    from src.ui import paste_card
+    assert paste_card.SHOW_SECONDS <= 15, "it goes away by itself soon"
+    logger.success("PASS: the card closes from near the x, on press, and on right-click.")
+
+
 def test_long_text_scrolls() -> None:
     from PySide6.QtCore import QPoint, QPointF, Qt
     from PySide6.QtGui import QWheelEvent
@@ -70,8 +89,11 @@ def test_detection_rules() -> None:
 
     assert is_text_target(50004, False, False) is True, "Edit"
     assert is_text_target(50030, False, False) is True, "Document"
-    assert is_text_target(50026, False, False) is False, "a Group with no text/value is just a page area"
-    assert is_text_target(50033, False, False, "chrome.exe") is False, "a bare pane"
+    # field logs: these apps report their message box as a bare Pane/Group and the paste landed
+    for app in ("whatsapp.root.exe", "claude.exe", "msedge.exe", "chatgpt.exe", "antigravity.exe", "rustdesk.exe"):
+        assert is_text_target(50033, False, False, app) is True, f"a pane in {app} is its editor"
+    assert is_text_target(50026, False, False, "claude.exe") is True, "a Group in an app"
+    assert is_text_target(50026, False, False, "explorer.exe") is False, "a Group on the desktop"
     assert is_text_target(50033, True, False, "windowsterminal.exe") is True, "a terminal exposes a text pattern"
     assert is_text_target(50016, False, False) is True, "unknown element types still count as a text box"
     assert is_text_target(50000, True, False) is True, "anything with a text/value pattern is a text box"
@@ -108,6 +130,7 @@ def test_worker_raises_card_only_without_target() -> None:
 
 if __name__ == "__main__":
     test_card_copies_and_shows()
+    test_card_always_closes()
     test_long_text_scrolls()
     test_focus_check_fails_open()
     test_detection_rules()

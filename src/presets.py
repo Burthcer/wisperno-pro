@@ -3,11 +3,12 @@ Engine presets (the local LLM behind Polish/Transforms), shared by the
 engine and the Settings UI - kept out of src/ui so the engine can use it
 without importing any widget code.
 
-Two tiers, both under 4 GB of combined GPU memory with Whisper loaded, so
-the app runs on common 6-8 GB laptop GPUs:
+One engine, around 4 GB of combined GPU memory with Whisper loaded, so the
+app runs on common 6-8 GB laptop GPUs:
 
-- Turbo Flagship (default): Qwen2.5-1.5B-Instruct Q8_0 - fastest.
-- Standard: Qwen2.5-3B-Instruct Q4_K_M - more reliable cleanup, a bit slower.
+- Smart: Qwen3-4B-Instruct-2507 Q4_K_M. Measured on real dictation it follows
+  the cleanup rules (lists, numbered answers, keeping your words) where the
+  older presets mostly handed the text back unchanged or invented words.
 
 Retired presets and why (full history in git before this module existed):
 - Flagship (Qwen2.5-3B Q8_0): ~5.1 GB, above the VRAM target, and only
@@ -17,6 +18,10 @@ Retired presets and why (full history in git before this module existed):
   manually renamed download.
 - Gemma 2 2B (Beta): measured slower than Turbo Flagship (no flash
   attention for Gemma-2) with no quality win.
+- Turbo Flagship (Qwen2.5-1.5B Q8_0) and Standard (Qwen2.5-3B Q4_K_M), v1.8:
+  on a private set of 60 real dictations the 1.5B's cleanup was further from a
+  human edit than the raw transcript, caught 2 of 19 spoken lists, and copied
+  prompt examples into the output; Smart replaced both.
 
 A config still pointing at a retired preset is moved to a supported one on
 the next launch (see migrate_removed_preset()).
@@ -24,32 +29,22 @@ the next launch (see migrate_removed_preset()).
 
 from typing import Dict, List, Optional
 
-DEFAULT_PRESET = "turbo"
+DEFAULT_PRESET = "smart"
 
 MODEL_PRESETS: Dict[str, dict] = {
-    "turbo": {
-        "label": "Turbo Flagship (Instant Speed)",
-        "description": "Compact, speed-tuned engine for near-instant text replacement - the fastest tier "
-        "(~114 tok/s). A lightweight safety net protects against rare edge cases so output stays reliable.",
-        "badge": "Fastest  |  Instant Text Replacement",
-        "tooltip": "The fastest tier - best when speed matters most.",
-        "repo_id": "bartowski/Qwen2.5-1.5B-Instruct-GGUF",
-        "filename": "Qwen2.5-1.5B-Instruct-Q8_0.gguf",
-        "model_path": "models/Qwen2.5-1.5B-Instruct-Q8_0.gguf",
-        "kv_cache_quantization": False,
-        "n_ctx": 8192, "flash_attn": True, "chat_style": "standard",
-    },
-    "standard": {
-        "label": "Standard (Balanced)",
-        "description": "Larger 3B model: more reliable cleanup on long or tricky dictation, at ~92 tok/s. "
-        "Pick this if Turbo Flagship ever leaves text unpolished.",
-        "badge": "Balanced  |  Most Reliable Cleanup",
-        "tooltip": "The reliable daily driver - a bit slower than Turbo Flagship, more consistent output.",
-        "repo_id": "bartowski/Qwen2.5-3B-Instruct-GGUF",
-        "filename": "Qwen2.5-3B-Instruct-Q4_K_M.gguf",
-        "model_path": "models/Qwen2.5-3B-Instruct-Q4_K_M.gguf",
+    "smart": {
+        "label": "Smart (Recommended)",
+        "description": "Qwen3 4B: the cleanest writing, real lists and numbered answers, and the wand's rewrites "
+        "actually change the text. Around 1 second for a normal dictation on a laptop RTX GPU.",
+        "badge": "Best Quality  |  Recommended",
+        "tooltip": "The best cleanup and rewrites - the default.",
+        "repo_id": "bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF",
+        "filename": "Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        "model_path": "models/Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        # 36 layers x 8 KV heads: an f16 cache at 8192 tokens alone is ~1.2 GB, so a 4096 window (prompt + a
+        # 350-word chunk + its answer fit easily) with a q8 cache (~0.3 GB) keeps the total around 4 GB.
         "kv_cache_quantization": True,
-        "n_ctx": 8192, "flash_attn": True, "chat_style": "standard",
+        "n_ctx": 4096, "flash_attn": True, "chat_style": "standard",
     },
 }
 
@@ -58,13 +53,11 @@ MODEL_PRESETS: Dict[str, dict] = {
 # (pynvml), so it includes Windows and any other app on the GPU, not just
 # Wisperno - the System Usage tab's "Wisperno" figure is the per-process one.
 BENCHMARK_MATRIX: List[dict] = [
-    {"key": "turbo", "gpu_total_mb": 3491, "ram_mb": 2311, "tok_s": 113.8, "latency_100w_s": 0.82, "fidelity_pct": 97.6},
-    {"key": "standard", "gpu_total_mb": 3691, "ram_mb": 2559, "tok_s": 91.7, "latency_100w_s": 1.04, "fidelity_pct": 98.8},
+    {"key": "smart", "gpu_total_mb": 4150, "ram_mb": 2924, "tok_s": 61.5, "latency_100w_s": 1.05},  # RTX 4070 Laptop, 2026-12-05
 ]
 
-# Where a config saved with a retired preset lands: the 3B-based ones move to
-# Standard (same model family), Gemma to the default.
-REMOVED_PRESET_FALLBACKS = {"flagship": "standard", "eco": "standard", "gemma_beta": DEFAULT_PRESET}
+REMOVED_PRESET_FALLBACKS = {}  # every retired preset (flagship, eco, gemma_beta, turbo, standard) moves to Smart
+
 
 
 def apply_preset(llm_config, key: str) -> None:

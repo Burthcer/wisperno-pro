@@ -117,6 +117,7 @@ class WispernoEngine(QObject):
         self.db.seed_ai_relay_transform()
         self.db.seed_tone_transforms()
         self.db.update_polish_prompt_with_list_rules()
+        self._upgrade_to_v18()
         self.vocabulary = Vocabulary(db=self.db)
 
         self.audio_worker: Optional[AudioWorker] = None
@@ -126,6 +127,26 @@ class WispernoEngine(QObject):
         self.transformer = None
         self._init_done_event = threading.Event()
         self._cpu_compat_mode = False  # set by _load_heavy_engines() if no usable GPU was detected
+
+    def _upgrade_to_v18(self) -> None:
+        """One-time v1.8 changes to an existing install: the duplicate tone transforms are folded together, and recording
+        no longer stops by itself after a pause (stopping is your call: the shortcut again, or the pill's check).
+        Choices made after this upgrade are kept. (Retired engine presets move to Smart in migrate_removed_preset.)"""
+        changed = False
+        self.db.upgrade_transforms_v18()
+        # Checked every launch, not once: a config can still name a folded-away transform (e.g. "polite" -> its
+        # tone_polite twin) if the database was upgraded by another copy of the app first.
+        active = self.config.active_transform
+        if active and not self.db.get_transform(active) and self.db.get_transform(f"tone_{active}"):
+            self.config.active_transform = f"tone_{active}"
+            changed = True
+        if not self.db.get_setting("auto_silence_off_v18"):
+            self.db.set_setting("auto_silence_off_v18", "1")
+            if self.config.audio.auto_silence_seconds:
+                self.config.audio.auto_silence_seconds = 0
+                changed = True
+        if changed:
+            self.save_config()
 
     # --- Startup --------------------------------------------------------------
 
@@ -138,6 +159,18 @@ class WispernoEngine(QObject):
             self._boot_guard_path().unlink(missing_ok=True)
         except Exception:
             pass
+
+    def _safe_fallback_preset(self) -> Optional[str]:
+        """A DIFFERENT engine preset whose model file is actually installed, or None. (The recovery used to switch to
+        "standard" even when its 3B model was not on disk: the app then had no language model at all, every transform
+        silently did nothing, and the graphics-memory gauge showed only Whisper's share.)"""
+        from src.presets import MODEL_PRESETS
+
+        base = get_base_dir()
+        for name, preset in MODEL_PRESETS.items():
+            if name != self.config.model_preset and (base / preset["model_path"]).exists():
+                return name
+        return None
 
     def _recover_from_stuck_boot(self) -> None:
         """
@@ -152,10 +185,15 @@ class WispernoEngine(QObject):
         """
         logger.error(
             "Previous launch did not finish initializing (crash, hang, or force-quit mid-load) - "
-            "falling back to the Standard preset for this launch instead of retrying the same config."
+            "switching to another installed engine preset, if there is one, instead of retrying the same config."
         )
-        self.config.model_preset = "standard"
-        apply_preset(self.config.llm, "standard")
+        safe = self._safe_fallback_preset()
+        if safe is None:
+            logger.warning("No other engine preset is installed, so the current one is kept.")
+            self._clear_boot_guard()
+            return
+        self.config.model_preset = safe
+        apply_preset(self.config.llm, safe)
         try:
             save_config(self.config, self.config_path)
         except Exception as e:
@@ -353,7 +391,9 @@ class WispernoEngine(QObject):
             # to "recording" - pill_finish_dictation resets it).
             self.pill_finish_dictation()
             return
-        if not self._engines_ready or self._processing or self._live_worker is not None or self._is_releasing():
+        # A dictation still being typed out doesn't block the next one: it is queued when it stops (see
+        # _finish_ptt_release), so the hotkey and the pill always answer.
+        if not self._engines_ready or self._live_worker is not None or self._is_releasing():
             return
         self._ptt_press_time = time.perf_counter()
         # The badge must reflect what THIS recording will actually do, not
@@ -435,6 +475,14 @@ class WispernoEngine(QObject):
             return
         self._start_dictation_worker(audio_array, record_duration_ms)
 
+    def _relay_worker_state(self, state: str) -> None:
+        """A worker's pill state, unless a new recording is already running: the finished job must not replace the
+        live waveform with its "success" tick."""
+        recorder = self.audio_worker.recorder if self.audio_worker else None
+        if recorder is not None and recorder.is_recording:
+            return
+        self.state_changed.emit(state)
+
     def _dictation_queue(self) -> list:
         return self.__dict__.setdefault("_queued_dictations", [])
 
@@ -467,7 +515,7 @@ class WispernoEngine(QObject):
         worker = SelectionPolishWorker(
             self.injector, self.transformer, self.db, mode=transform["id"], system_prompt=transform["system_prompt"],
         )
-        worker.state_changed.connect(self.state_changed)
+        worker.state_changed.connect(self._relay_worker_state)
         worker.result_ready.connect(self.history_added)
         worker.finished.connect(self._on_inference_finished)
         self._inference_worker = worker
@@ -495,7 +543,7 @@ class WispernoEngine(QObject):
         )
         worker.recording_saved.connect(lambda _id: self.history_added.emit({}))  # History: show Re-transcribe
         worker.paste_missed.connect(self.paste_missed)
-        worker.state_changed.connect(self.state_changed)
+        worker.state_changed.connect(self._relay_worker_state)
         worker.result_ready.connect(self.history_added)
         worker.finished.connect(self._on_inference_finished)
         self._inference_worker = worker
@@ -694,7 +742,7 @@ class WispernoEngine(QObject):
                 system_prompt=transform["system_prompt"],
             )
 
-        worker.state_changed.connect(self.state_changed)
+        worker.state_changed.connect(self._relay_worker_state)
         worker.result_ready.connect(self.history_added)
         worker.finished.connect(self._on_inference_finished)
         self._inference_worker = worker

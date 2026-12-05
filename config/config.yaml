@@ -11,14 +11,14 @@ active_mode: polish
 dictionary_path: config/dictionary.json
 profanity_filter: allow
 auto_llm_polish: true
-model_preset: turbo
+model_preset: smart
 audio:
   sample_rate: 16000
   channels: 1
   min_duration_sec: 0.4
   min_energy_threshold: 0.002
   device_index: null
-  auto_silence_seconds: 5
+  auto_silence_seconds: 0
 whisper:
   model_name: large-v3-turbo
   device: cuda
@@ -33,19 +33,16 @@ whisper:
   initial_prompt: Hello, welcome. Please transcribe with clear punctuation, commas,
     and sentence structure.
 llm:
-  repo_id: bartowski/Qwen2.5-1.5B-Instruct-GGUF
-  filename: Qwen2.5-1.5B-Instruct-Q8_0.gguf
-  model_path: models/Qwen2.5-1.5B-Instruct-Q8_0.gguf
+  repo_id: bartowski/Qwen_Qwen3-4B-Instruct-2507-GGUF
+  filename: Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf
+  model_path: models/Qwen_Qwen3-4B-Instruct-2507-Q4_K_M.gguf
   n_gpu_layers: -1
   n_threads: 16
-  n_ctx: 8192
+  n_ctx: 4096
   n_batch: 512
-  kv_cache_quantization: false
+  kv_cache_quantization: true
   temperature: 0.0
   max_tokens: 4096
-  fallback_repo_id: bartowski/Llama-3.2-3B-Instruct-GGUF
-  fallback_filename: Llama-3.2-3B-Instruct-Q4_K_M.gguf
-  fallback_model_path: models/Llama-3.2-3B-Instruct-Q4_K_M.gguf
 injector:
   pre_paste_delay_ms: 40
   post_paste_delay_ms: 80

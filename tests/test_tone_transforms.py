@@ -34,18 +34,39 @@ def test_seed_once_and_respect_choices() -> None:
     print("PASS: tones are seeded once and a switched-off tone stays off.")
 
 
-def test_tone_rewrites_list_items_one_by_one() -> None:
-    from src.transformer import Transformer
+def test_tone_rewrites_are_not_thrown_away() -> None:
+    """The bug: a rewrite that changed the wording or dropped a swear word was replaced by the untouched original
+    ('the transform does nothing'), and a polite rewrite opening with "I'm sorry" was rejected as a reply."""
+    from src.transformer import rewrite_check, strip_agreement_opener
+    from src.swear_filter import neutralize_profanity
 
-    t = Transformer.__new__(Transformer)  # no model needed: _run is replaced
-    seen = []
-    t._run = lambda body, label, prompt, sep: (seen.append(body) or body.upper())
-    out = t._run_tone("question one what is the budget question two who owns it", "tone_concise", "p")
-    assert out == "1. WHAT IS THE BUDGET?\n2. WHO OWNS IT?", out
-    assert seen == ["What is the budget?", "Who owns it?"], seen
-    print("PASS: a spoken list is laid out and each item rewritten separately, markers kept.")
+    raw = "this fucking build is kind of shit and i hate it"
+    out = "I am not satisfied with this build and I dislike it."
+    for label in ("tone_polite", "style_professional", "tone_concise", "polish", "grammar_correct"):
+        assert rewrite_check(raw, out, label) is None, label
+    assert rewrite_check("i missed your call", "I'm sorry I missed your call.", "tone_polite") is None
+    assert rewrite_check("can you check it", "Here's the polished version: Could you check it?", "polish")
+    assert rewrite_check("fix it", "", "polish") == "empty answer"
+    assert strip_agreement_opener("can you send me the report", "Sure, can you send me the report?") ==         "Can you send me the report?"
+    assert strip_agreement_opener("sure, sounds good", "Sure, sounds good.") == "Sure, sounds good."
+    assert neutralize_profanity(raw) == "this build is kind of bad and i hate it", neutralize_profanity(raw)
+    assert neutralize_profanity("what the fuck is going on") == "what on earth is going on"
+    print("PASS: rewrites are kept, an apology opener is fine, an invented 'Sure,' is dropped.")
+
+
+def test_writing_styles_share_the_tone_prompts() -> None:
+    from src.writing_styles import WRITING_STYLES
+
+    prompts = {s.id: s.system_prompt for s in WRITING_STYLES}
+    from src.database import _TONE_TRANSFORMS
+
+    tones = {t["id"].replace("tone_", ""): t["system_prompt"] for t in _TONE_TRANSFORMS}
+    for sid in ("professional", "polite", "casual", "concise"):
+        assert prompts[sid] == tones[sid], sid
+    print("PASS: the Alt+V styles use the same prompts as the Transforms-hub tones.")
 
 
 if __name__ == "__main__":
+    test_tone_rewrites_are_not_thrown_away()
+    test_writing_styles_share_the_tone_prompts()
     test_seed_once_and_respect_choices()
-    test_tone_rewrites_list_items_one_by_one()

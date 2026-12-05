@@ -233,6 +233,7 @@ class InferenceWorker(QThread):
                     logger.info(f"[RAMBLE TRIM] '{raw_text}' -> '{trimmed}'")
                     raw_text = trimmed
 
+
             # Snippet expansion bypasses formatting entirely when the transcript matches a trigger.
             normalized = raw_text.strip().lower().rstrip(".!? ")
             if normalized in self.snippets:
@@ -248,6 +249,8 @@ class InferenceWorker(QThread):
                 final_text = apply_profanity_filter(format_direct(raw_text), profanity_mode)
             elif self.system_prompt:
                 final_text = self.transformer.transform_with_prompt(raw_text, self.system_prompt, label=self.mode)
+            elif self.mode == "polish":
+                final_text = self.transformer.clean(raw_text)  # Auto-clean (src/clean_prompt.py)
             else:
                 final_text = self.transformer.transform(raw_text, mode=self.mode)
 
@@ -265,9 +268,9 @@ class InferenceWorker(QThread):
                     and not self.system_prompt and normalized not in self.snippets):
                 final_text = split_into_paragraphs(final_text)
             add_space = self.trailing_space and wants_trailing_space(style)
-            had_target = has_text_target()  # asked before the paste; the paste still happens either way
             injected = self.injector.inject_text(with_trailing_space(final_text) if add_space else final_text)
-            if injected and not had_target:
+            # Asked after the paste (focus is the same), so a slow UI Automation answer never delays the text.
+            if injected and not has_text_target():
                 self.paste_missed.emit(final_text)
             latency_ms = (time.perf_counter() - t0) * 1000
 
@@ -360,7 +363,7 @@ class RetranscribeWorker(QThread):
                 mode = getattr(self.transformer, "profanity_filter", "allow")
                 final_text = apply_profanity_filter(format_direct(raw_text), mode)
             else:
-                final_text = self.transformer.transform(raw_text, mode="polish")
+                final_text = self.transformer.clean(raw_text)
             self.db.update_history_text(self.history_id, raw_text, final_text)
             self.result_ready.emit({"id": self.history_id, "raw_transcript": raw_text, "polished_transcript": final_text})
         except Exception as e:
@@ -399,13 +402,17 @@ class SelectionPolishWorker(QThread):
             selected_text = self.injector.copy_selection()
             if not selected_text or len(selected_text.strip()) < 2:
                 logger.info("Polish Selected Text: nothing usable was selected - dismissing.")
-                self.state_changed.emit("idle")
+                self.state_changed.emit("no_selection")  # say so, instead of silently doing nothing
                 return
 
             if self.system_prompt:
                 polished_text = self.transformer.transform_with_prompt(selected_text, self.system_prompt, label=self.mode)
             else:
                 polished_text = self.transformer.transform(selected_text, mode=self.mode)
+            if not polished_text.strip() or polished_text.strip() == selected_text.strip():
+                logger.info(f"[WAND] '{self.mode}' left the selection unchanged - nothing pasted.")
+                self.state_changed.emit("no_change")
+                return
             injected = self.injector.inject_text(polished_text)
             latency_ms = (time.perf_counter() - t0) * 1000
 
