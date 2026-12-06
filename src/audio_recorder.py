@@ -8,6 +8,7 @@ import math
 import queue
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Optional, Tuple, Any
 import numpy as np
 from scipy import signal
@@ -34,6 +35,7 @@ class AudioRecorder:
         self, config: Optional[AudioConfig] = None, level_callback: Optional[Callable[[float], None]] = None,
         silence_callback: Optional[Callable[[], None]] = None,
         started_callback: Optional[Callable[[], None]] = None,
+        failed_callback: Optional[Callable[[str], None]] = None,
     ):
         self.config = config or AudioConfig()
         self.target_sample_rate = self.config.sample_rate  # 16000 Hz expected by Whisper
@@ -75,6 +77,9 @@ class AudioRecorder:
         self._is_recording = False
         self._start_time: float = 0.0
         self._lock = threading.Lock()
+        self.failed_callback = failed_callback  # the device could not be opened (only for start_recording(wait=False))
+        self._generation = 0  # bumped by every start/stop: a slow open that belongs to a stopped recording is dropped
+        self._mic_io = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mic")
 
         # Query hardware capabilities
         self.native_channels, self.native_sample_rate = self._detect_hardware_settings()
@@ -165,9 +170,11 @@ class AudioRecorder:
                     except Exception:
                         pass
 
-    def start_recording(self) -> bool:
+    def start_recording(self, wait: bool = True) -> bool:
         """
-        Start non-blocking audio capture at hardware-native configuration.
+        Start audio capture at hardware-native configuration. Opening the device takes ~0.6s on a Realtek array, so
+        wait=False returns at once (is_recording is already True) and opens it on the mic thread; a failure then
+        arrives through failed_callback. The dictation UI uses wait=False so the pill and hotkey never freeze.
         """
         with self._lock:
             if self._is_recording:
@@ -181,39 +188,65 @@ class AudioRecorder:
                 except queue.Empty:
                     break
 
-            try:
-                self._mic_live = False
-                self._is_recording = True
-                self._start_time = time.perf_counter()
-                self._last_speech_time = time.monotonic()
-                self._silence_fired = False
-                self._noise_floor_rms = 0.0
-                self._noise_floor_calibrated = False
-                self._calibration_samples = []
-                self._calibration_start = time.monotonic()
+            self._mic_live = False
+            self._is_recording = True
+            self._generation += 1
+            self._start_time = time.perf_counter()
+            self._last_speech_time = time.monotonic()
+            self._silence_fired = False
+            self._noise_floor_rms = 0.0
+            self._noise_floor_calibrated = False
+            self._calibration_samples = []
+            self._calibration_start = time.monotonic()
+            generation = self._generation
+        opened = self._mic_io.submit(self._open_stream, generation)
+        return opened.result() if wait else True
 
-                self._stream = sd.InputStream(
-                    samplerate=self.native_sample_rate,
-                    channels=self.native_channels,
-                    dtype="float32",
-                    device=self.device_index,
-                    callback=self._audio_callback,
-                    blocksize=1024,
-                )
-                self._stream.start()
-                logger.debug(
-                    f"Audio capture started ({self.native_channels} channels @ {self.native_sample_rate}Hz)."
-                )
-                return True
-            except Exception as e:
+    def _open_stream(self, generation: int) -> bool:
+        """Runs on the single mic thread, so opens and closes happen in the order they were asked for."""
+        try:
+            stream = sd.InputStream(
+                samplerate=self.native_sample_rate,
+                channels=self.native_channels,
+                dtype="float32",
+                device=self.device_index,
+                callback=self._audio_callback,
+                blocksize=1024,
+            )
+            stream.start()
+        except Exception as e:
+            logger.error(f"Failed to start audio stream: {e}")
+            with self._lock:
+                if generation != self._generation:
+                    return False  # that recording was already stopped; nothing to report
                 self._is_recording = False
-                logger.error(f"Failed to start audio stream: {e}")
-                return False
+            if self.failed_callback:
+                try:
+                    self.failed_callback(str(e))
+                except Exception:
+                    pass
+            return False
+        with self._lock:
+            if generation == self._generation and self._is_recording:
+                self._stream = stream
+                logger.debug(f"Audio capture started ({self.native_channels} channels @ {self.native_sample_rate}Hz).")
+                return True
+        self._close_stream(stream)  # stopped while the device was still opening: let it go
+        return False
 
-    def stop_recording(self) -> Optional[np.ndarray]:
+    @staticmethod
+    def _close_stream(stream) -> None:
+        try:
+            stream.stop()
+            stream.close()
+        except Exception as e:
+            logger.warning(f"Error closing audio stream: {e}")
+
+    def stop_recording(self, wait: bool = True) -> Optional[np.ndarray]:
         """
         Stop audio capture, average multi-channel array into mono, resample to 16kHz,
-        and perform energy/duration validation.
+        and perform energy/duration validation. wait=False closes the device (~0.25s) on the mic thread instead of
+        blocking the caller - the callback already ignores blocks once is_recording is False.
         """
         with self._lock:
             if not self._is_recording:
@@ -228,14 +261,15 @@ class AudioRecorder:
             # (real value, wrong recording) rather than a correct "nothing here".
             self.last_duration_seconds = 0.0
 
-            if self._stream is not None:
-                try:
-                    self._stream.stop()
-                    self._stream.close()
-                except Exception as e:
-                    logger.warning(f"Error closing audio stream: {e}")
-                finally:
-                    self._stream = None
+            self._generation += 1
+            stream, self._stream = self._stream, None
+
+        if stream is not None:
+            closed = self._mic_io.submit(self._close_stream, stream)
+            if wait:
+                closed.result()
+        elif wait:
+            self._mic_io.submit(lambda: None).result()  # a still-opening stream is let go by _open_stream itself
 
         # Collect raw chunks from queue
         chunks = self._drain_queue()

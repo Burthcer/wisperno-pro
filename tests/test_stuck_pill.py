@@ -134,8 +134,16 @@ def test_history_redraw_is_deferred_while_hidden() -> None:
     tab.show()  # becoming visible does the redraw
     APP.processEvents()
     assert engine.db.list_history.call_count == calls + 1 and not tab._dirty
-    tab.refresh_when_visible()  # visible: redraws immediately
-    assert engine.db.list_history.call_count == calls + 2
+    with mock.patch.object(HistoryTab, "isActiveWindow", return_value=False):
+        tab.refresh_when_visible()  # open but behind the app being dictated into: no redraw (it froze the pill 1-3s)
+        tab.refresh_when_visible()
+        APP.processEvents()
+    assert engine.db.list_history.call_count == calls + 1 and tab._dirty
+    with mock.patch.object(HistoryTab, "isActiveWindow", return_value=True):
+        tab.refresh_when_visible()  # you are looking at it: one redraw, even for a dictation's two signals
+        tab.refresh_when_visible()
+        APP.processEvents()
+    assert engine.db.list_history.call_count == calls + 2 and not tab._dirty
     tab.close()
     logger.success("PASS: no GUI-thread redraw while the dashboard is closed; it catches up when opened.")
 

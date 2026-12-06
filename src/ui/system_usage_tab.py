@@ -338,6 +338,8 @@ class SystemUsageTab(QWidget):
 
     # ---- live meters ----
     def refresh(self) -> None:
+        if not self.isVisible() or self.window().isMinimized():
+            return  # GPU driver queries run on the GUI thread and slow down while the GPU is busy: only when watched
         snap = self.monitor.snapshot()
         gpu_total_gb = snap["gpu_total_mb"] / 1024
         app_vram_gb = snap["app_vram_mb"] / 1024
