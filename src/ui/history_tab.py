@@ -69,13 +69,9 @@ def _badge(text: str) -> QLabel:
     badge to a hard pixel height removes the negotiation entirely: there's
     nothing left to stretch.
     """
-    label = QLabel(text)
+    label = QLabel(text, objectName="historyBadge")  # styled by _LIST_QSS
     label.setFixedHeight(BADGE_HEIGHT)
     label.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-    label.setStyleSheet(
-        f"color: {theme.TEXT_SECONDARY}; font-family: {theme.FONT_FAMILY_MONO}; font-size: 8pt; "
-        f"background-color: {theme.BG_CARD_HOVER}; border-radius: 9px; padding: 0 9px;"
-    )
     return label
 
 
@@ -89,6 +85,20 @@ SOURCE_BADGE_COLORS = {
     "live_transcript": theme.BADGE_EMERALD,  # emerald - matches the mission's "distinct emerald badge" spec
     "writing_style": theme.ACCENT_PRIMARY_ACTIVE,  # brighter purple - a Writing Styles (Alt+V) result
 }
+
+
+# One style sheet on the card list instead of ~9 per card: per-widget style sheets are what made Qt's layout pass take
+# 5-6 s for 200 cards (measured on a real 200-entry history).
+_LIST_QSS = (
+    f"#historyRow {{ background-color: {theme.BG_CARD}; border: 1px solid {theme.BORDER_SUBTLE}; border-radius: 14px; }}"
+    f"#historyRow:hover {{ border-color: {theme.BORDER_STRONG}; }}"
+    "#historyHeader { background: transparent; }"
+    f"QLabel#historyBadge {{ color: {theme.TEXT_SECONDARY}; font-family: {theme.FONT_FAMILY_MONO}; font-size: 8pt; "
+    f"background-color: {theme.BG_CARD_HOVER}; border-radius: 9px; padding: 0 9px; }}"
+    f"QLabel#historyText {{ color: {theme.TEXT_PRIMARY}; font-size: 11pt; background: transparent; }}"
+    f"QPushButton#historyRawToggle {{ text-align: left; border: none; color: {theme.TEXT_SECONDARY}; padding: 2px 0; background: transparent; }}"
+)
+PAGE_SIZE = 15  # cards built at a time; more are added as you scroll near the bottom
 
 
 def _source_badge(text: str, color: str) -> QLabel:
@@ -154,7 +164,9 @@ class HistoryTab(QWidget):
 
         search_row = QHBoxLayout()
         self.search_box = QLineEdit(placeholderText="Search transcripts...")
-        self.search_box.textChanged.connect(lambda _t: self.refresh())
+        self._search_timer = QTimer(self, singleShot=True, interval=200)  # search once you pause typing, not per key
+        self._search_timer.timeout.connect(self.refresh)
+        self.search_box.textChanged.connect(lambda _t: self._search_timer.start())
         search_row.addWidget(self.search_box, 1)
         search_row.addStretch()
 
@@ -172,6 +184,7 @@ class HistoryTab(QWidget):
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.list_container = QWidget()
+        self.list_container.setStyleSheet(_LIST_QSS)
         self.list_layout = QVBoxLayout(self.list_container)
         # Prevent the accordion's expand/collapse from ever flexing anything
         # OUTSIDE the one card being toggled: SetMinimumSize means this layout
@@ -184,6 +197,9 @@ class HistoryTab(QWidget):
         self.list_layout.setContentsMargins(0, 4, 8, 4)
         self.list_layout.addStretch()
         self.scroll.setWidget(self.list_container)
+        self._rows: list = []
+        self._shown = 0
+        self.scroll.verticalScrollBar().valueChanged.connect(self._on_scroll)
         layout.addWidget(self.scroll)
         self.empty_state = self._build_empty_state()
         self.empty_state.setVisible(False)
@@ -278,9 +294,21 @@ class HistoryTab(QWidget):
         rows = self.engine.db.list_history(
             search=self.search_box.text().strip() or None, pinned_only=pinned_only, entry_type=entry_type,
         )
-        for row in rows:
-            self.list_layout.insertWidget(self.list_layout.count() - 1, self._history_card(row))
+        self._rows, self._shown = rows, 0
+        self._show_more()
         self._update_empty_state(not rows)
+
+    def _show_more(self) -> None:
+        """Build the next PAGE_SIZE cards (all 200 at once froze the window for 6-7 s on every open, filter or search)."""
+        end = min(self._shown + PAGE_SIZE, len(self._rows))
+        for row in self._rows[self._shown:end]:
+            self.list_layout.insertWidget(self.list_layout.count() - 1, self._history_card(row))
+        self._shown = end
+
+    def _on_scroll(self, value: int) -> None:
+        bar = self.scroll.verticalScrollBar()
+        if self._shown < len(self._rows) and value >= bar.maximum() - 400:
+            self._show_more()
 
     def _build_empty_state(self) -> QWidget:
         """Shown instead of the (empty) card list - kept outside the list's own layout so the
@@ -336,10 +364,7 @@ class HistoryTab(QWidget):
         Qt's layout engine a hard constraint it cannot renegotiate away
         during the card's re-layout when the raw-transcript disclosure below
         toggles visibility."""
-        header_widget = QWidget(objectName="historyHeader")
-        # The app-wide QWidget rule paints every bare container BG_APP; without this the
-        # header strip shows up as a darker band across each (lighter) history row.
-        header_widget.setStyleSheet("#historyHeader { background: transparent; }")
+        header_widget = QWidget(objectName="historyHeader")  # transparent via _LIST_QSS (else the app's QWidget rule paints a band)
         header_widget.setFixedHeight(HEADER_HEIGHT)
         header_widget.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         header = QHBoxLayout(header_widget)
@@ -385,11 +410,7 @@ class HistoryTab(QWidget):
         # rounded card - matches the mockup's continuous-list feel rather
         # than a card grid. Still a QWidget (not a bare layout) so its own
         # background/border are real, paintable properties.
-        card = QWidget(objectName="historyRow")
-        card.setStyleSheet(
-            f"#historyRow {{ background-color: {theme.BG_CARD}; border: 1px solid {theme.BORDER_SUBTLE}; border-radius: 14px; }}"
-            f"#historyRow:hover {{ border-color: {theme.BORDER_STRONG}; }}"
-        )
+        card = QWidget(objectName="historyRow")  # every card's look comes from _LIST_QSS on the list
         v = QVBoxLayout(card)
         v.setContentsMargins(20, 16, 20, 14)
         v.setSpacing(10)
@@ -400,15 +421,13 @@ class HistoryTab(QWidget):
 
         v.addWidget(self._build_header(row, ts))
 
-        polished_label = QLabel(row["polished_transcript"])
+        polished_label = QLabel(row["polished_transcript"], objectName="historyText")
         polished_label.setWordWrap(True)
         polished_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        polished_label.setStyleSheet(f"color: {theme.TEXT_PRIMARY}; font-size: 11pt; line-height: 1.6; background: transparent;")
         v.addWidget(polished_label)
 
-        raw_toggle = QPushButton("Show Raw Transcript")
+        raw_toggle = QPushButton("Show Raw Transcript", objectName="historyRawToggle")
         raw_toggle.setFlat(True)
-        raw_toggle.setStyleSheet(f"text-align: left; border: none; color: {theme.TEXT_SECONDARY}; padding: 2px 0; background: transparent;")
         raw_label = QLabel(f'<span style="color:{theme.TEXT_SECONDARY}">{row["raw_transcript"]}</span>')
         raw_label.setWordWrap(True)
         raw_label.hide()
