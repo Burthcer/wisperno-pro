@@ -162,6 +162,10 @@ You can change every shortcut in Settings.
 
 It installs next to the original Wisperno without touching it.
 
+## What is new in 1.8.2
+
+- **History opens instantly.** Opening it, switching between All, Dictations, Live Transcripts and Pinned, and searching used to freeze the window for several seconds. Now it takes about a fifth of a second, and older entries load as you scroll down.
+
 ## What is new in 1.8.1
 
 - **The pill never freezes after a paste.** It used to stall for a second or two right after typing your text, and pressing the shortcut again in that moment did nothing. Now the next dictation starts the instant you press.
