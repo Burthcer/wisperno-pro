@@ -6,7 +6,7 @@ showing the polished transcript with a collapsible raw-transcript disclosure.
 
 import datetime
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
     QScrollArea, QFrame, QMessageBox, QSizePolicy, QLayout,
@@ -198,18 +198,27 @@ class HistoryTab(QWidget):
     def refresh_when_visible(self) -> None:
         """Redraw now if History is on screen; otherwise just remember it needs a redraw. Rebuilding every
         card runs on the GUI thread - the same one that animates the floating pill - so doing it after every
-        dictation, with the dashboard closed, was pure cost (and could make the pill hesitate)."""
-        if self.isVisible():
+        dictation, with the dashboard closed, was pure cost (and could make the pill hesitate).
+        Measured: rebuilding 200 cards froze the pill and the hotkey for 1-3s per dictation, twice (the row, then its
+        kept audio). So it waits until you actually come to the dashboard - a dashboard left open behind the app you
+        dictate into still counts as "visible" - and one dictation's two signals make one rebuild."""
+        self._dirty = True
+        if self.isVisible() and self.window().isActiveWindow():
+            QTimer.singleShot(0, self._refresh_if_dirty)
+
+    def _refresh_if_dirty(self) -> None:
+        if getattr(self, "_dirty", False) and self.isVisible():
             self._dirty = False
             self.refresh()
-        else:
-            self._dirty = True
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
-        if getattr(self, "_dirty", False):
-            self._dirty = False
-            self.refresh()
+        self._refresh_if_dirty()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.ActivationChange and self.window().isActiveWindow():
+            self._refresh_if_dirty()  # you switched to the dashboard: now it is worth redrawing
 
     def _set_filter(self, mode: str) -> None:
         self._filter_mode = mode

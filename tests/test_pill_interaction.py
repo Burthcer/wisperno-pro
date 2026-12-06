@@ -408,7 +408,27 @@ def test_busy_pill_never_stays_busy_forever() -> None:
     logger.success("PASS: processing/typing always have a timeout back to idle; success still clears them.")
 
 
+def test_shrinking_never_clips_the_frame_on_screen() -> None:
+    """The click mask may only shrink after the smaller capsule is painted: shrinking it first cut the old, wider
+    frame with a square edge, visible for as long as the GUI thread was busy."""
+    pill = _pill()
+    _settle(pill, "recording")
+    wide = pill._painted_rect
+    pill.set_state("idle")
+    for _ in range(3):
+        pill._tick()  # the size animates, but nothing has been repainted yet (a busy GUI thread)
+        assert pill._mask_rect.contains(wide.toAlignedRect()), "the frame still on screen stays inside the mask"
+    for _ in range(60):
+        pill._tick()
+    pill.grab()
+    APP.processEvents()
+    assert pill._mask_rect.width() < wide.width(), "once the small pill is painted, the mask tightens again"
+    pill.close()
+    logger.success("PASS: a shrinking pill is never cut by its own mask.")
+
+
 def run_all_tests() -> None:
+    test_shrinking_never_clips_the_frame_on_screen()
     test_busy_pill_never_stays_busy_forever()
     test_shape_presets_and_speech_level()
     test_click_action_is_configurable()

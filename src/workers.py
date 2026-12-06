@@ -53,20 +53,23 @@ class AudioWorker(QObject):
     level_changed = Signal(float)
     auto_silence_triggered = Signal()
     mic_live = Signal()  # first real audio of this recording arrived - safe to speak now
+    mic_failed = Signal(str)  # the device could not be opened (reason)
 
     def __init__(self, config, parent: Optional[QObject] = None):
         super().__init__(parent)
         self.recorder = AudioRecorder(
             config=config, level_callback=self.level_changed.emit,
             silence_callback=self.auto_silence_triggered.emit,
-            started_callback=self.mic_live.emit,
+            started_callback=self.mic_live.emit, failed_callback=self.mic_failed.emit,
         )
 
+    # Called on the GUI thread: the device is opened and closed on the recorder's mic thread (~0.6s / ~0.25s on a
+    # Realtek array), so the pill keeps animating and the hotkey answers at once. A failed open arrives as mic_failed.
     def start_recording(self) -> bool:
-        return self.recorder.start_recording()
+        return self.recorder.start_recording(wait=False)
 
-    def stop_recording(self):
-        return self.recorder.stop_recording()
+    def stop_recording(self, wait: bool = False):
+        return self.recorder.stop_recording(wait=wait)
 
     def set_device_index(self, device_index: Optional[int]) -> None:
         """Live device swap for Settings -> General's auto-save (no engine restart

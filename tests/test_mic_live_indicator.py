@@ -86,6 +86,32 @@ def test_recorder_reports_first_audio_once_per_recording() -> None:
     logger.success("PASS: one 'live' event per recording; stream closed on stop.")
 
 
+def test_stop_while_mic_still_opening_releases_it() -> None:
+    """The dictation UI opens/closes the mic off the GUI thread: a stop that lands before the device finished opening
+    must still release it, and a fast stop/start must leave exactly the new recording's stream open."""
+    import threading
+    import src.audio_recorder as ar
+
+    gate = threading.Event()
+
+    class SlowStream(FakeStream):
+        def start(self):
+            gate.wait(2)  # the device is still opening
+            self.started = True
+
+    recorder, fake_sd = _recorder(None)
+    fake_sd.InputStream = SlowStream
+    with mock.patch.object(ar, "sd", fake_sd):
+        assert recorder.start_recording(wait=False) and recorder.is_recording, "returns at once, already recording"
+        assert recorder.stop_recording(wait=False) is None and not recorder.is_recording
+        first = SlowStream.last
+        assert recorder.start_recording(wait=False), "a new dictation can start before the old open finished"
+        gate.set()
+        recorder.stop_recording(wait=True)  # waits for the mic thread
+        assert first.closed and SlowStream.last.closed and recorder._stream is None, "no stream is left open"
+    logger.success("PASS: a stop during a slow mic open releases the device.")
+
+
 def _engine():
     from src.config import AppConfig
     from src.engine import WispernoEngine
@@ -195,6 +221,7 @@ def run_all_tests() -> None:
     test_transform_hotkey_uses_the_same_indicator()
     test_late_audio_after_release_does_not_reopen_listening()
     test_mic_that_never_delivers_audio_is_cancelled_visibly()
+    test_stop_while_mic_still_opening_releases_it()
     test_pill_renders_every_mic_state()
     logger.success("ALL MIC-LIVE INDICATOR TESTS PASSED")
 

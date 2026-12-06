@@ -265,6 +265,7 @@ class WispernoEngine(QObject):
             self.audio_worker.level_changed.connect(self.level_changed)
             self.audio_worker.auto_silence_triggered.connect(self._on_auto_silence)
             self.audio_worker.mic_live.connect(self._on_mic_live)
+            self.audio_worker.mic_failed.connect(self._on_mic_open_failed)  # a bound slot: runs on the GUI thread
 
             logger.info("Initializing Win32 text injector...")
             self.injector = TextInjector(config=self.config.injector)
@@ -438,6 +439,9 @@ class WispernoEngine(QObject):
         if recorder.is_recording and not recorder.mic_live and not self._is_releasing():
             self.audio_worker.stop_recording()
             self._on_mic_failed(f"no audio arrived from the microphone within {MIC_START_TIMEOUT_MS / 1000:.0f}s")
+
+    def _on_mic_open_failed(self, reason: str) -> None:
+        self._on_mic_failed(f"the microphone could not be opened ({reason})")
 
     def _on_mic_failed(self, reason: str) -> None:
         logger.error(f"[MIC] {reason} - dictation cancelled. Check the microphone in Settings -> General.")
@@ -1048,7 +1052,7 @@ class WispernoEngine(QObject):
         # here is cheap and safe even if nothing was recording.
         if self.audio_worker and self.audio_worker.recorder.is_recording:
             try:
-                self.audio_worker.stop_recording()
+                self.audio_worker.stop_recording(wait=True)
             except Exception as e:
                 logger.warning(f"Error stopping in-flight recording during shutdown: {e}")
         self.db.close()
