@@ -105,17 +105,17 @@ def _demo_usage(engine) -> None:
 
     GB = 1024 ** 3
     snapshot = {
-        "gpu_total_mb": 8192.0, "gpu_used_mb": 3480.0, "app_vram_mb": 3230.0, "app_shared_mb": 0.0,
+        "gpu_total_mb": 8192.0, "gpu_used_mb": 4480.0, "app_vram_mb": 4230.0, "app_shared_mb": 0.0,
         "app_vram_source": "per-process counter", "gpu_util_pct": 8, "gpu_temp_c": 47,
         "ram_total_mb": 32768.0, "ram_used_mb": 14100.0, "app_ram_mb": 2300.0, "thread_count": 41, "cpu_util_pct": 6.0,
     }
     SystemMonitor.snapshot = lambda self: snapshot
     storage_usage.storage_breakdown = lambda *a, **k: {
-        "app": int(1.8 * GB), "models": int(3.0 * GB), "history": 240 * 1024, "recordings": 6 * 1024 ** 2, "free": 212 * GB,
+        "app": int(1.8 * GB), "models": int(4.1 * GB), "history": 240 * 1024, "recordings": 6 * 1024 ** 2, "free": 212 * GB,
     }
     engine.transcriber = types.SimpleNamespace(config=types.SimpleNamespace(model_name="large-v3-turbo", compute_type="int8_float16"))
     engine.transformer = types.SimpleNamespace(
-        llm=object(), active_model_layers=29, active_model_name="Qwen2.5-1.5B-Instruct-Q8_0",
+        llm=object(), active_model_layers=37, active_model_name="Qwen3-4B-Instruct-2507-Q4_K_M",
         config=types.SimpleNamespace(n_gpu_layers=-1),
     )
 

@@ -55,10 +55,12 @@ def is_text_target(control_type: int, has_text_pattern: bool, has_value_pattern:
         return True
     if control_type == _DOCUMENT and has_value_pattern and value_read_only:
         return False
+    if control_type in _NEVER_TEXT:
+        # A list item / button can expose its own label as read-only text: that is not a place to type. Measured
+        # (v1.8 logs): focus on a ListItem with a text pattern was called a text box and the missed paste got no card.
+        return has_value_pattern and not value_read_only
     if has_text_pattern or has_value_pattern:
         return True
-    if control_type in _NEVER_TEXT:
-        return False
     if control_type in _CONTAINER_TYPES:
         return process.lower() not in _SHELL_PROCESSES
     return True

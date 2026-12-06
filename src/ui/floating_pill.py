@@ -180,6 +180,7 @@ class FloatingPill(QWidget):
         self._press_anchor: Optional[QPointF] = None
         self._dragging = False
         self._mask_rect = QRect()
+        self._painted_rect = QRectF()  # the capsule as last drawn
 
         self._anchor: Optional[QPointF] = None  # capsule centre on screen; None = default spot
         if position is not None and len(position) == 2:
@@ -240,7 +241,9 @@ class FloatingPill(QWidget):
     def _update_mask(self) -> None:
         """Only the capsule (current and target size, plus a margin) takes mouse input; the clear rest of the fixed
         window lets clicks through to the app underneath."""
-        rect = self.capsule_rect().united(self._target_rect())
+        # Also the frame still on screen: shrinking the mask before the smaller frame is painted cut the old, wider
+        # capsule with a hard square edge (visible for as long as the GUI thread was busy). paintEvent re-tightens it.
+        rect = self.capsule_rect().united(self._target_rect()).united(self._painted_rect)
         rect = rect.adjusted(-HIT_MARGIN, -HIT_MARGIN, HIT_MARGIN + SHADOW.x(), HIT_MARGIN + SHADOW.y())
         if self._menu_open:
             rect = rect.united(QRectF(0, 0, WIN_W, WIN_H))
@@ -453,6 +456,9 @@ class FloatingPill(QWidget):
         painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceOver)
 
         cap = self.capsule_rect()
+        if cap != self._painted_rect:
+            self._painted_rect = cap
+            QTimer.singleShot(0, self._update_mask)  # the smaller frame is on screen now: the mask may shrink
         bg, border = self._colors_for_state()
         radius = self._corner_radius(cap.height())
         shadow = QPainterPath()

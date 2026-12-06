@@ -162,6 +162,13 @@ You can change every shortcut in Settings.
 
 It installs next to the original Wisperno without touching it.
 
+## What is new in 1.8.1
+
+- **The pill never freezes after a paste.** It used to stall for a second or two right after typing your text, and pressing the shortcut again in that moment did nothing. Now the next dictation starts the instant you press.
+- **No more square edge cutting the pill** while it shrinks back after a dictation.
+- **A paste that lands nowhere now always shows the card.** If the cursor was on a list item or a button instead of a text box, your text used to vanish silently.
+- **Lighter in the background.** History redraws only when you open the dashboard, and System Usage only measures while you are looking at it.
+
 ## What is new in 1.8
 
 - **Auto-clean.** Every dictation now gets a light edit, like a careful editor would make, instead of being pasted almost raw. Spoken points become bullets and answers become a numbered list, automatically.
