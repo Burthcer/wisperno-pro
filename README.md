@@ -154,7 +154,7 @@ You can change every shortcut in Settings.
 
 ## Install
 
-1. Download **all** the `WispernoPro-Setup` files from the release into **one folder** (one small `.exe` and four `.bin` files, about 6.1 GB together).
+1. Download **all** the `WispernoPro-Setup` files from the [latest release](https://github.com/Burthcer/Wisperno/releases/latest) into **one folder** (one small `.exe` and four `.bin` files, about 6.1 GB together).
 2. Double-click the `.exe`.
 3. Press `Ctrl` + `Alt` and talk.
 
