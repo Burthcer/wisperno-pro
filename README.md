@@ -158,9 +158,14 @@ You can change every shortcut in Settings.
 2. Double-click the `.exe`.
 3. Press `Ctrl` + `Alt` and talk.
 
-**You need:** Windows 11, an NVIDIA graphics card with 6 GB or more of memory (the app uses about 4.2 GB of it), and about 7 GB of free space. The first start can take a minute. After that it opens in a few seconds.
+**You need:** Windows 11, an NVIDIA graphics card with 6 GB or more of memory (the app uses about 4.2 GB of it), and about 7 GB of free space. The first start after installing can take a minute. After that you can talk a few seconds after it opens.
 
 It installs next to the original Wisperno without touching it.
+
+## What is new in 1.8.3
+
+- **Talk right after it opens.** The microphone and shortcuts are ready about a second after the pill appears, instead of after both AI models have finished loading. Anything you say while they load is typed the moment they are ready.
+- **Faster to load.** The speech model and the cleanup model now load at the same time instead of one after the other.
 
 ## What is new in 1.8.2
 
