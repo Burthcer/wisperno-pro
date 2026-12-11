@@ -88,7 +88,8 @@ class WispernoEngine(QObject):
                                          # default project config.yaml regardless of what was passed in
         self.config: AppConfig = load_config(config_path)
         self.active_mode: str = self.config.active_mode
-        self._engines_ready = False
+        self._engines_ready = False  # both models loaded
+        self._recorder_ready = False  # mic + shortcuts up (comes first - see _can_record)
         self._pill_recording = False  # True while a dictation started from the pill's click is recording
         self._processing = False
         self._queued_dictations: list = []  # (audio, duration_ms) finished while the previous one was still typing
@@ -126,6 +127,7 @@ class WispernoEngine(QObject):
         self.transcriber = None
         self.transformer = None
         self._init_done_event = threading.Event()
+        self.engines_ready.connect(self._on_models_ready)  # emitted on the loader thread, runs on this (GUI) one
         self._cpu_compat_mode = False  # set by _load_heavy_engines() if no usable GPU was detected
 
     def _upgrade_to_v18(self) -> None:
@@ -243,8 +245,7 @@ class WispernoEngine(QObject):
             from src.audio_recorder import AudioRecorder  # noqa: F401 (import-time cost check)
             from src.device_manager import detect_gpu_capability
             from src.injector import TextInjector
-            from src.transcriber import Transcriber
-            from src.transformer import Transformer
+            from src.cuda_runtime import add_cuda_dll_dirs
             from src import system_monitor
 
             # Proactive hardware check, before either model is loaded: integrated
@@ -270,19 +271,6 @@ class WispernoEngine(QObject):
             logger.info("Initializing Win32 text injector...")
             self.injector = TextInjector(config=self.config.injector)
 
-            system_monitor.mark_models_loading()
-            logger.info("Initializing Whisper STT engine (this can take a while)...")
-            self.transcriber = Transcriber(config=self.config.whisper, vocabulary=self.vocabulary)
-
-            logger.info("Initializing local SLM transform engine...")
-            self.transformer = Transformer(
-                config=self.config.llm, prompts=self.config.prompts,
-                profanity_filter=self.config.profanity_filter, vocabulary=self.vocabulary,
-            )
-
-            system_monitor.mark_models_loaded()
-            self._warm_up_models()
-
             logger.info("Initializing Win32 GetAsyncKeyState hotkey manager...")
             transform_hotkeys = _build_transform_hotkeys(self.db)
             self.hotkey_worker = HotkeyWorker(self.config, transform_hotkeys=transform_hotkeys)
@@ -297,10 +285,53 @@ class WispernoEngine(QObject):
             self.hotkey_worker.transform_release_requested.connect(self._on_transform_release)
             self.hotkey_worker.start()
 
+            # Mic and shortcuts are up: dictation can start now. Whatever is said before the models finish loading
+            # waits in the dictation queue and runs the moment they are ready (_finish_ptt_release, _on_models_ready).
+            self._recorder_ready = True
+            self.state_changed.emit("idle")
+            logger.info("Mic and shortcuts ready - dictation can start while the models load.")
+
+            # Whisper and the LLM load side by side: each spends most of its time reading its own file and
+            # initialising its own CUDA library, so running them together cuts the wait to the slower one.
+            add_cuda_dll_dirs()  # once, here: it edits PATH and is not safe to race from two threads
+            system_monitor.mark_models_loading()
+            llm: dict = {}
+
+            def load_llm() -> None:
+                try:
+                    from src.transformer import Transformer
+                    logger.info("Initializing local SLM transform engine...")
+                    llm["model"] = Transformer(
+                        config=self.config.llm, prompts=self.config.prompts,
+                        profanity_filter=self.config.profanity_filter, vocabulary=self.vocabulary,
+                    )
+                except Exception as exc:  # re-raised below, on the loader thread
+                    llm["error"] = exc
+
+            llm_thread = threading.Thread(target=load_llm, daemon=True)
+            llm_thread.start()
+            from src.transcriber import Transcriber
+            logger.info("Initializing Whisper STT engine (this can take a while)...")
+            self.transcriber = Transcriber(config=self.config.whisper, vocabulary=self.vocabulary)
+            llm_thread.join()
+            if "error" in llm:
+                raise llm["error"]
+            self.transformer = llm["model"]
+
+            system_monitor.mark_models_loaded()
+            if self._dictation_queue():
+                logger.info("A dictation is already waiting - it warms the models up itself, skipping the warm-up.")
+            else:
+                self._warm_up_models()
+
         except Exception as e:
             logger.error(f"Fatal error loading AI engines: {e}", exc_info=True)
             logger.error("The pill is running, but dictation is disabled until this is fixed.")
             self._clear_boot_guard()  # a fast, logged failure isn't the silent-hang case the guard exists for
+            self._recorder_ready = False  # no models to run it through: stop taking dictations
+            if self._dictation_queue():
+                logger.error(f"Dropped {len(self._dictation_queue())} dictation(s) recorded while the models loaded.")
+                self._dictation_queue().clear()
             self._init_done_event.set()  # cleared before signaling "done" - no window where a waiter can observe a stale guard
             self.state_changed.emit("error")
             return
@@ -308,16 +339,7 @@ class WispernoEngine(QObject):
         self._engines_ready = True
         self._clear_boot_guard()
         self._init_done_event.set()
-        self.engines_ready.emit(True)
-        self.state_changed.emit("idle")
-        if self._cpu_compat_mode:
-            # Non-blocking "toast": the pill briefly shows this, then auto-collapses
-            # back to idle on its own (see floating_pill.py's STATE_CPU_MODE) -
-            # nothing in the app is blocked waiting on it being dismissed.
-            self.state_changed.emit("cpu_mode")
-        if self._retired_preset_migrated:
-            self._retired_preset_migrated = False  # once per migration, not on every later engine reload
-            self.state_changed.emit("engine_fallback")
+        self.engines_ready.emit(True)  # -> _on_models_ready on the GUI thread
 
         triggers = []
         if self.config.tap_toggle_enabled:
@@ -331,6 +353,35 @@ class WispernoEngine(QObject):
         logger.success(f" Press [{self.config.settings_hotkey.upper()}] to open the dashboard.")
         logger.success(f" Initial Mode: [{self.active_mode.upper()}]")
         logger.success("=" * 70)
+
+    def _can_record(self) -> bool:
+        """Mic and shortcuts are up. True before the models finish loading (see _load_heavy_engines)."""
+        return getattr(self, "_recorder_ready", False) or self._engines_ready
+
+    def _on_models_ready(self, ok: bool) -> None:
+        """GUI thread, once both models are loaded: settle the pill and run anything said while they loaded. Here
+        rather than on the loader thread, so the pill's "idle" can never land on top of a recording that the user
+        started in the meantime (presses are handled on this same thread)."""
+        if not ok:
+            return
+        queue = self._dictation_queue()
+        if queue and not self._processing:
+            audio_array, record_duration_ms = queue.pop(0)
+            logger.info("Models ready - running the dictation recorded while they loaded.")
+            self._start_dictation_worker(audio_array, record_duration_ms)
+            return
+        recorder = self.audio_worker.recorder if self.audio_worker else None
+        if self._processing or (recorder is not None and recorder.is_recording):
+            return
+        self.state_changed.emit("idle")
+        if self._cpu_compat_mode:
+            # Non-blocking "toast": the pill briefly shows this, then auto-collapses
+            # back to idle on its own (see floating_pill.py's STATE_CPU_MODE) -
+            # nothing in the app is blocked waiting on it being dismissed.
+            self.state_changed.emit("cpu_mode")
+        if self._retired_preset_migrated:
+            self._retired_preset_migrated = False  # once per migration, not on every later engine reload
+            self.state_changed.emit("engine_fallback")
 
     def _warm_up_models(self) -> None:
         """One throwaway pass through each model while the pill still says
@@ -394,7 +445,7 @@ class WispernoEngine(QObject):
             return
         # A dictation still being typed out doesn't block the next one: it is queued when it stops (see
         # _finish_ptt_release), so the hotkey and the pill always answer.
-        if not self._engines_ready or self._live_worker is not None or self._is_releasing():
+        if not self._can_record() or self._live_worker is not None or self._is_releasing():
             return
         self._ptt_press_time = time.perf_counter()
         # The badge must reflect what THIS recording will actually do, not
@@ -452,7 +503,7 @@ class WispernoEngine(QObject):
         self.state_changed.emit("mic_error")
 
     def _on_ptt_release(self) -> None:
-        if not self._engines_ready or self._is_releasing():
+        if not self._can_record() or self._is_releasing():
             return  # already stopping (e.g. key-up and auto-silence in the same instant)
         self._after_post_roll(self._finish_ptt_release)
 
@@ -470,6 +521,12 @@ class WispernoEngine(QObject):
             self.state_changed.emit("idle")
             return
 
+        if not self._engines_ready:
+            # Recorded during startup: hold it until both models are loaded (_on_models_ready runs it).
+            logger.info("Models still loading - this dictation runs as soon as they are ready.")
+            self._dictation_queue().append((audio_array, record_duration_ms))
+            self.state_changed.emit("processing")
+            return
         if self._processing:
             # The previous dictation is still being typed out. Don't drop this one (it used to be thrown away,
             # leaving the pill stranded): line it up, show the busy pill, and run it the moment the pipeline frees up.
@@ -610,7 +667,7 @@ class WispernoEngine(QObject):
         main dictation hotkey, or a Transforms-hub hotkey), then tells the
         hotkey manager that trigger is no longer "active" so a later physical
         release/tap doesn't misfire a second, redundant stop on top of this one."""
-        if not self._engines_ready or not self.audio_worker.recorder.is_recording or self._is_releasing():
+        if not self._can_record() or not self.audio_worker.recorder.is_recording or self._is_releasing():
             return
         logger.info("[AUTO-SILENCE] Pause threshold reached - auto-stopping and committing dictation.")
         if self.hotkey_worker:
@@ -639,7 +696,7 @@ class WispernoEngine(QObject):
 
     def pill_finish_dictation(self) -> None:
         """The pill's check (or a hotkey tap): stop and type what was said."""
-        if not self._engines_ready:
+        if not self._can_record():
             return
         if not self.audio_worker.recorder.is_recording:
             # The pill thinks it is recording but nothing is: tell it the truth instead of leaving it on screen.
@@ -1019,6 +1076,7 @@ class WispernoEngine(QObject):
     def restart_engines(self) -> None:
         logger.info("Restarting AI engines...")
         self._engines_ready = False
+        self._recorder_ready = False
         if self.hotkey_worker:
             self.hotkey_worker.stop()
         self.transcriber = None
