@@ -114,7 +114,7 @@ if sys.platform == "win32":
     except Exception:
         pass
 
-from PySide6.QtCore import QObject, QPoint, Signal  # noqa: E402
+from PySide6.QtCore import QObject, QPoint, QTimer, Signal  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from src.engine import WispernoEngine  # noqa: E402
@@ -161,6 +161,9 @@ class WispernoApp:
             position=self.engine.config.pill_position,
             shape=self.engine.config.pill_shape,
         )
+        # The pill is a see-through window: until it has painted once, Windows shows it as a solid black box. Paint it
+        # now - everything below (and the dashboard) runs before the event loop starts, which took several seconds.
+        self.app.processEvents()
         self.main_window = None
 
         self.live_window = LiveTranscriptionWindow()
@@ -211,13 +214,16 @@ class WispernoApp:
         self._show_bridge.requested.connect(self.open_dashboard)
         single_instance.listen_for_show_requests(self._show_bridge.requested.emit)
 
-        self.engine.start()
+        # Loading and the dashboard start once the event loop runs, so the pill is live (and repaints) first.
+        QTimer.singleShot(0, self._finish_startup)
 
+    def _finish_startup(self) -> None:
+        self.engine.start()
         # A direct double-click launch shows both the pill and the dashboard;
         # a login-triggered launch (autostart registers --background) starts
         # minimized so it doesn't pop a window in the user's face unprompted.
         if "--background" not in sys.argv:
-            self.open_dashboard()
+            QTimer.singleShot(0, self.open_dashboard)
 
     def _on_mode_changed(self, mode: str) -> None:
         self.pill.set_mode(mode)

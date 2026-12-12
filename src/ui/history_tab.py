@@ -216,10 +216,12 @@ class HistoryTab(QWidget):
         card runs on the GUI thread - the same one that animates the floating pill - so doing it after every
         dictation, with the dashboard closed, was pure cost (and could make the pill hesitate).
         Measured: rebuilding 200 cards froze the pill and the hotkey for 1-3s per dictation, twice (the row, then its
-        kept audio). So it waits until you actually come to the dashboard - a dashboard left open behind the app you
-        dictate into still counts as "visible" - and one dictation's two signals make one rebuild."""
+        kept audio). So it waits until the dashboard is on screen. A dashboard left open beside or behind the app
+        you dictate into counts as on screen: since 1.8.2 a rebuild draws only one page of cards (~0.2 s), and waiting
+        for the dashboard to be clicked left new dictations missing from it for minutes. One dictation's two signals
+        still make one rebuild."""
         self._dirty = True
-        if self.isVisible() and self.window().isActiveWindow():
+        if self.isVisible() and not self.window().isMinimized():
             QTimer.singleShot(0, self._refresh_if_dirty)
 
     def _refresh_if_dirty(self) -> None:
