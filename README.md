@@ -162,6 +162,12 @@ You can change every shortcut in Settings.
 
 It installs next to the original Wisperno without touching it.
 
+## What is new in 1.8.4
+
+- **No more black box at startup.** The pill used to show as a black rectangle for several seconds while the app started. It now draws itself straight away.
+- **The mic is ready sooner after launch.** The graphics-card check now runs after the microphone and shortcuts are up, not before.
+- **New dictations show up in History right away**, even when the dashboard is open beside the app you are dictating into. Before, they only appeared once you clicked into the dashboard.
+
 ## What is new in 1.8.3
 
 - **Talk right after it opens.** The microphone and shortcuts are ready about a second after the pill appears, instead of after both AI models have finished loading. Anything you say while they load is typed the moment they are ready.

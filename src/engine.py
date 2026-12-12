@@ -248,19 +248,6 @@ class WispernoEngine(QObject):
             from src.cuda_runtime import add_cuda_dll_dirs
             from src import system_monitor
 
-            # Proactive hardware check, before either model is loaded: integrated
-            # graphics or a VRAM-starved GPU can otherwise crash Whisper/llama.cpp's
-            # own CUDA init outright rather than falling back cleanly. This override
-            # is in-memory only for THIS launch - never written back to config.yaml,
-            # so a saved GPU preset/layer-count survives intact for the next launch
-            # on hardware that actually has the VRAM for it.
-            gpu = detect_gpu_capability()
-            self._cpu_compat_mode = not gpu["use_gpu"]
-            if self._cpu_compat_mode:
-                self.config.whisper.device = "cpu"
-                self.config.whisper.compute_type = "int8"
-                self.config.llm.n_gpu_layers = 0
-
             logger.info("Initializing multi-channel audio capture...")
             self.audio_worker = AudioWorker(self.config.audio)
             self.audio_worker.level_changed.connect(self.level_changed)
@@ -294,6 +281,19 @@ class WispernoEngine(QObject):
             # Whisper and the LLM load side by side: each spends most of its time reading its own file and
             # initialising its own CUDA library, so running them together cuts the wait to the slower one.
             add_cuda_dll_dirs()  # once, here: it edits PATH and is not safe to race from two threads
+            # Proactive hardware check, before either model is loaded (and after the mic: it
+            # loads the speech library and starts CUDA, several seconds on a cold start): integrated
+            # graphics or a VRAM-starved GPU can otherwise crash Whisper/llama.cpp's
+            # own CUDA init outright rather than falling back cleanly. This override
+            # is in-memory only for THIS launch - never written back to config.yaml,
+            # so a saved GPU preset/layer-count survives intact for the next launch
+            # on hardware that actually has the VRAM for it.
+            gpu = detect_gpu_capability()
+            self._cpu_compat_mode = not gpu["use_gpu"]
+            if self._cpu_compat_mode:
+                self.config.whisper.device = "cpu"
+                self.config.whisper.compute_type = "int8"
+                self.config.llm.n_gpu_layers = 0
             system_monitor.mark_models_loading()
             llm: dict = {}
 
