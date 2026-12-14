@@ -39,7 +39,8 @@ import kotlin.concurrent.thread
  */
 @RunWith(AndroidJUnit4::class)
 class EndToEndTest {
-    @get:Rule val mic: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO)
+    @get:Rule val granted: GrantPermissionRule =
+        GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA)
 
     private val instr = InstrumentationRegistry.getInstrumentation()
     private val app = instr.targetContext
@@ -134,6 +135,21 @@ class EndToEndTest {
         }
     }
 
+    // --- pairing ------------------------------------------------------------------------------------------------
+
+    @Test fun pairingByPastedCode() {
+        prefs.pairing = null
+        app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        device.wait(Until.findObject(By.text("Pair with laptop").clickable(true)), 10_000).click()
+        device.wait(Until.findObject(By.text("Paste code instead")), 10_000).click()
+        val box = device.wait(Until.findObject(By.clazz("android.widget.EditText")), 10_000)
+        box.text = InstrumentationRegistry.getArguments().getString("pairing")
+        device.findObject(By.text(Pattern.compile("(?i)pair"))).click()
+        assertNotNull("paired", device.wait(Until.findObject(By.textStartsWith("Paired with")), 20_000))
+        assertEquals(pairing, prefs.pairing)
+        assertTrue(prefs.pairingConfirmed)
+    }
+
     // --- the three places you dictate from --------------------------------------------------------------------
 
     @Test fun appScreen() {
@@ -178,7 +194,17 @@ class EndToEndTest {
             openTextBox(bubble = true)
             val bubble = device.wait(Until.findObject(By.desc("Wisperno dictate")), 10_000)
             assertNotNull("bubble is on screen", bubble)
+
+            // the x on the left cancels: nothing is typed
             bubble.click()
+            Thread.sleep(1500)
+            val pill = device.findObject(By.desc("Wisperno dictate")).visibleBounds
+            device.click(pill.left + pill.height() / 2, pill.centerY())
+            Thread.sleep(1500)
+            assertTrue("cancelled", !Dictation.busy)
+            assertTrue("nothing typed", History(app).all().isEmpty())
+
+            device.findObject(By.desc("Wisperno dictate")).click()
             Thread.sleep(4800)
             device.findObject(By.desc("Wisperno dictate")).click()
             assertNotNull("text in the box", device.wait(Until.findObject(By.desc("Test text box").text(spoken)), 60_000))
