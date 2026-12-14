@@ -154,6 +154,7 @@ class PhoneLinkServer:
                        "app": str(msg.get("app", ""))[:120], "t0": time.perf_counter()}
                 if not self.engine.ready:
                     writer.write(with_length(session.seal_json({"op": "status", "engine": self.engine.status()})))
+                loop.run_in_executor(self._pool, self.engine.prepare, job["mode"])  # load while you talk
             elif op == "cancel":
                 audio.clear()
                 job = None

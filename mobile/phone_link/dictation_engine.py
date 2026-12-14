@@ -93,6 +93,16 @@ def free_gpu_mb() -> Optional[float]:
         return None
 
 
+def _warm_up(transcriber) -> None:
+    """One throwaway pass, so the first real dictation doesn't pay for the graphics card's set-up (~3 s)."""
+    try:
+        noise = np.random.default_rng(0).normal(0, 0.01, SAMPLE_RATE).astype(np.float32)
+        segments, _ = transcriber.model.transcribe(noise, language="en", vad_filter=False, beam_size=1)
+        list(segments)
+    except Exception as e:
+        logger.warning(f"Speech engine warm-up failed (non-fatal): {e}")
+
+
 def _make_transcriber(config, vocabulary):
     from faster_whisper import WhisperModel
 
@@ -167,9 +177,25 @@ class DictationEngine:
             from src.cuda_runtime import add_cuda_dll_dirs
 
             add_cuda_dll_dirs()
-            self._transcriber = _make_transcriber(self.config.whisper, self.vocabulary)
+            transcriber = _make_transcriber(self.config.whisper, self.vocabulary)
+            _warm_up(transcriber)
+            self._transcriber = transcriber
         finally:
             self._loading.clear()
+
+    def prepare(self, mode: str) -> None:
+        """Called when a dictation starts, so loading happens while you're still talking."""
+        with self._lock:
+            self._load_locked()
+            if mode != "polish" or self._transformer is not None:
+                return
+            llm = self._llm()
+            if llm is None:
+                return
+            try:
+                llm.clean("so um this is a quick warm up sentence")  # reads the whole prompt once
+            except Exception as e:
+                logger.warning(f"AI polish warm-up failed: {e}")
 
     def unload(self) -> None:
         with self._lock:
