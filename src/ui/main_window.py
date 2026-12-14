@@ -17,6 +17,7 @@ from src.ui.brand_panel import BrandPanel
 from src.ui.transitions import AnimatedStack
 from src.ui.settings_tab import SettingsTab
 from src.ui.history_tab import HistoryTab
+from src.ui.phone_tab import PhoneTab
 from src.ui.transforms_tab import TransformsTab
 from src.ui.dictionary_tab import DictionaryTab
 from src.ui.snippets_tab import SnippetsTab
@@ -119,6 +120,7 @@ class MainWindow(QMainWindow):
         self.snippets_tab = SnippetsTab(engine)
         self.settings_tab = SettingsTab(engine, daemon_controller, self)
         self.system_usage_tab = SystemUsageTab(engine)
+        self.phone_tab = PhoneTab(engine) if hasattr(engine, "phone") else None
 
         for label, page in [
             ("History", self.history_tab),
@@ -127,6 +129,7 @@ class MainWindow(QMainWindow):
             ("Snippets", self.snippets_tab),
             ("Settings", self.settings_tab),
             ("System Usage", self.system_usage_tab),
+            *([("Phone", self.phone_tab)] if self.phone_tab else []),
         ]:
             item = QListWidgetItem(NAV_ICONS[label](theme.TEXT_SECONDARY), label)
             self.nav.addItem(item)

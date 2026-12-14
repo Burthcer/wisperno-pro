@@ -22,6 +22,7 @@ os.environ.setdefault("TRANSFORMERS_OFFLINE", "1")
 
 from faster_whisper import WhisperModel
 
+from src.model_lock import one_at_a_time
 from src.config import WhisperConfig, get_base_dir
 from src.swear_filter import unmask_profanity
 from src.vocabulary import Vocabulary
@@ -150,6 +151,7 @@ class Transcriber:
                 return model
             raise
 
+    @one_at_a_time
     def transcribe(self, audio_array: np.ndarray, careful: bool = False) -> str:
         """
         Transcribe in-memory float32 16kHz mono audio array to text.
@@ -246,6 +248,7 @@ class Transcriber:
         # Whisper often masks swear words itself ("f**king"); put back what was said.
         return unmask_profanity(self.vocabulary.correct_sound_alikes(self.vocabulary.apply_replacements(text.strip())))
 
+    @one_at_a_time
     def transcribe_live_window(self, audio_array: np.ndarray, context: Optional[str] = None) -> List[dict]:
         """
         Live Transcription mode (src/live_transcriber.py): transcribes one

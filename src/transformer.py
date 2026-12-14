@@ -48,6 +48,7 @@ if sys.platform == "win32":
 from typing import List
 
 from llama_cpp import Llama
+from src.model_lock import one_at_a_time
 from src.config import LLMConfig, get_base_dir
 from src.direct_formatter import (
     apply_scratch_that, apply_spoken_domains, capitalize_pronoun_i, format_direct, normalize_punctuation_spacing,
@@ -932,6 +933,7 @@ class Transformer:
             self.last_fallback_applied = True
             return fallback_format(text.strip())
 
+    @one_at_a_time
     def transform(self, raw_text: str, mode: str = "polish") -> str:
         """
         Transform raw transcript text according to a config.yaml-defined mode
@@ -952,6 +954,7 @@ class Transformer:
         raw_text = apply_spoken_domains(raw_text)  # "dev dot to" -> "dev.to" before any model sees it
         return apply_profanity_filter(self._run(raw_text, mode, system_prompt, separator), self.profanity_filter)
 
+    @one_at_a_time
     def clean(self, raw_text: str) -> str:
         """Auto-clean (src/clean_prompt.py): the light, careful-editor pass every dictation gets. One model call with a
         cached prompt; the instant formatter is used instead when there's no model or the answer fails clean_check()."""
@@ -1002,6 +1005,7 @@ class Transformer:
         logger.info(f"[CLEAN] {len(text.split())} -> {len(result.split())} words in {(time.perf_counter() - t0) * 1000:.0f}ms")
         return apply_profanity_filter(result, self.profanity_filter)
 
+    @one_at_a_time
     def transform_with_prompt(self, raw_text: str, system_prompt: str, label: str = "custom") -> str:
         """The wand and the Transforms hub: rewrite `raw_text` with a transform's own prompt (from the database).
         One model call per ~350-word piece. If the answer is unusable (empty, a reply instead of a rewrite, a loop)
