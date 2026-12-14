@@ -3,14 +3,14 @@
 Dictate on your phone; your laptop's Wisperno (Whisper) writes it; the text appears in any app.
 
 ```
-Phone (Wisperno app)  ──Tailscale + AES-256-GCM──►  Laptop (Phone Link)  ──►  Whisper + clean-up
-   keyboard / bubble   ◄────────── text ──────────   reuses Wisperno Pro's engine, read-only
+Phone (Wisperno app)  ──Tailscale + AES-256-GCM──►  Wisperno Pro (Phone tab)  ──►  Whisper + clean-up
+   keyboard / bubble   ◄────────── text ──────────   the models it already has loaded
 ```
 
 | Folder | What |
 |---|---|
 | `SETUP.md` | Step-by-step setup for a non-programmer. Start here. |
-| `phone_link/` | The laptop companion. Reuses `src/` (transcriber, clean-up rules, AI polish, your dictionary and snippets, read-only). |
+| `phone_link/` | The server (pairing, encryption, clean-up). The PC app runs it (`src/phone_service.py`); it also runs on its own. |
 | `android/` | The phone app (Kotlin, Android 8+, targets Android 15). `android/BUILDING.md` builds it, `android/EMULATOR.md` tests it. |
 | `pc_provision/` | How phone dictations show in the PC app's History (off by default), and the reader's tests. |
 | `screenshots/` | Every screen, from an Android 15 emulator. |
@@ -33,8 +33,8 @@ over the laptop's Tailscale address. Spoken by Windows text-to-speech, 3 to 19 s
 |---|---|---|---|
 | Clean | 0.6 s | 0.6 s | 0.8 s |
 | Raw | 0.5 s | 0.5 s | 0.7 s |
-| AI polish (PC app closed) | 0.7 s (first one 1.9 s) | 0.8 s | 2.0 s |
-| PC app running (AI polish falls back to Clean) | - | 0.5 s | 0.7-0.8 s |
+| AI polish (standalone, PC app closed) | 0.7 s (first one 1.9 s) | 0.8 s | 2.0 s |
+| Standalone beside the PC app (AI polish falls back) | - | 0.5 s | 0.7-0.8 s |
 
 A real phone adds its network round trip: a ping from this laptop to the phone took 10-110 ms.
 
