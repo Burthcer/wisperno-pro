@@ -1,101 +1,71 @@
 /*
- * Wisperno Phone - Kotlin compile + JVM tests.
- * The APK itself is put together by build-apk.sh (aapt2 -> this compile -> dx -> zipalign -> apksigner),
- * without the Android Gradle Plugin. See BUILDING.md.
+ * Wisperno Phone. Build with the Android SDK: gradlew assembleRelease (see BUILDING.md).
+ * The release build is signed when WISPERNO_KEYSTORE and WISPERNO_KEYSTORE_PASS are set.
  */
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
-
 plugins {
-    kotlin("jvm") version "2.0.21"
+    id("com.android.application") version "8.13.0"
+    id("org.jetbrains.kotlin.android") version "2.2.10"
 }
 
-val androidJar: String = (findProperty("androidJar") as String?) ?: System.getenv("ANDROID_JAR")
-    ?: "${System.getProperty("user.home")}/android-sdk/platforms/android-35/android.jar"
+val keystorePath: String? = System.getenv("WISPERNO_KEYSTORE")
+val keystorePass: String? = System.getenv("WISPERNO_KEYSTORE_PASS")
 
-repositories {
-    mavenLocal() // big Robolectric jars cached here (Maven Central limits repeat downloads)
-    mavenCentral()
-    maven("https://repo1.maven.org/maven2")
-}
-
-sourceSets {
-    main { java.srcDir("build/generated/r") }
-    // Tests only touch the pure-JVM protocol code, never android.* classes.
-    // "shots" renders the real screens with Robolectric to PNGs (gradle shots). Not part of the APK.
-    create("shots") {
-        compileClasspath += main.get().output
-        runtimeClasspath += main.get().output
+android {
+    namespace = "com.wisperno.phone"
+    compileSdk = 35
+    defaultConfig {
+        applicationId = "com.wisperno.phone"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 2
+        versionName = "0.2.0"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    signingConfigs {
+        if (keystorePath != null && keystorePass != null) create("release") {
+            storeFile = file(keystorePath)
+            storePassword = keystorePass
+            keyAlias = System.getenv("WISPERNO_KEY_ALIAS") ?: "wisperno"
+            keyPassword = keystorePass
+        }
+    }
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.findByName("release")
+            isMinifyEnabled = false
+        }
+    }
+    buildFeatures { buildConfig = true }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    testOptions {
+        unitTests.all {
+            it.useJUnitPlatform()
+            it.systemProperty("phoneLinkDir", file("../phone_link").absolutePath)
+            it.systemProperty("python", (findProperty("python") as String?) ?: "python")
+            it.testLogging { events("passed", "failed", "skipped") }
+        }
+    }
+    lint {
+        warningsAsErrors = false
+        abortOnError = true
     }
 }
-configurations["shotsImplementation"].extendsFrom(configurations["implementation"])
+
+kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 dependencies {
-    compileOnly(files(androidJar))
+    implementation("androidx.core:core-ktx:1.16.0")
     implementation("com.google.zxing:core:3.5.3")
+
     testImplementation(kotlin("test"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-    "shotsImplementation"("org.robolectric:robolectric:4.14.1") {
-        // androidx.test lives only on Google's Maven, which this build can't reach; src/shots has small stand-ins.
-        exclude(group = "androidx.test")
-        exclude(group = "androidx.test.espresso")
-    }
-    "shotsImplementation"("junit:junit:4.13.2")
-    "shotsCompileOnly"(files(androidJar))
-    // JUnit sees the test class before Robolectric's sandbox does, so plain android.* classes must be visible too.
-    (findProperty("androidAllJar") as String?)?.let { "shotsRuntimeOnly"(files(it)) }
-}
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.10.2")
 
-java {
-    sourceCompatibility = JavaVersion.VERSION_1_8
-    targetCompatibility = JavaVersion.VERSION_1_8
-}
-
-
-kotlin {
-    compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_1_8)
-        // Old dexer (dx) can't desugar: keep everything free of invokedynamic.
-        freeCompilerArgs.addAll(
-            "-Xlambdas=class", "-Xsam-conversions=class", "-Xstring-concat=inline",
-            "-Xno-param-assertions", "-Xno-call-assertions", "-Xno-receiver-assertions",
-        )
-    }
-}
-
-tasks.register<Copy>("runtimeJars") {
-    from(configurations.runtimeClasspath)
-    into(layout.buildDirectory.dir("runtime-jars"))
-}
-
-tasks.test {
-    useJUnitPlatform()
-    systemProperty("phoneLinkDir", file("../phone_link").absolutePath)
-    systemProperty("python", (findProperty("python") as String?) ?: "python3")
-    testLogging {
-        events("passed", "failed", "skipped")
-        showStandardStreams = true
-        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
-    }
-}
-
-val shots by tasks.registering(Test::class) {
-    description = "Renders the app's main screens to PNGs with Robolectric (no emulator needed)."
-    testClassesDirs = sourceSets["shots"].output.classesDirs
-    val cfgDir = layout.buildDirectory.dir("shots-config").get().asFile
-    classpath = sourceSets["shots"].runtimeClasspath + files(cfgDir)
-    doFirst {
-        // Robolectric reads the app's manifest and the resources that build-apk.sh linked (build/res/base.apk).
-        val f = File(cfgDir, "com/android/tools/test_config.properties")
-        f.parentFile.mkdirs()
-        f.writeText("android_merged_manifest=${file("src/main/AndroidManifest.xml").absolutePath}\n" +
-            "android_resource_apk=${layout.buildDirectory.file("res/base.apk").get().asFile.absolutePath}\n" +
-            "android_custom_package=com.wisperno.phone\n")
-    }
-    useJUnit()
-    systemProperty("shotsOut", (findProperty("shotsOut") as String?) ?: layout.buildDirectory.dir("shots").get().asFile.absolutePath)
-    systemProperty("robolectric.graphicsMode", "NATIVE")
-    jvmArgs("-Xmx3g")
-    outputs.upToDateWhen { false }
-    testLogging { events("passed", "failed"); showStandardStreams = true; exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:rules:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
 }
