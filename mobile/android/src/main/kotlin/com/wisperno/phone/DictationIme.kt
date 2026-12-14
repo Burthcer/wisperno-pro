@@ -30,6 +30,13 @@ class DictationIme : InputMethodService(), Dictation.Listener {
     private val showStatus: () -> Unit = { if (!Dictation.busy) showIdle() }
     private var lastInserted: String? = null
     private val handler = Handler(Looper.getMainLooper())
+    private val main = Handler(Looper.getMainLooper()) // separate: [handler] is cleared after each dictation
+    private val recheck = object : Runnable { // while the keyboard is up, notice the laptop coming back
+        override fun run() {
+            if (Laptop.status == Laptop.Status.OFFLINE) Laptop.check(this@DictationIme)
+            main.postDelayed(this, 10_000)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -38,6 +45,7 @@ class DictationIme : InputMethodService(), Dictation.Listener {
     }
 
     override fun onDestroy() {
+        main.removeCallbacks(recheck)
         Laptop.forget(showStatus)
         super.onDestroy()
     }
@@ -52,10 +60,13 @@ class DictationIme : InputMethodService(), Dictation.Listener {
         super.onStartInputView(info, restarting)
         refreshIdle()
         Laptop.check(this)
+        main.removeCallbacks(recheck)
+        main.postDelayed(recheck, 10_000)
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        main.removeCallbacks(recheck)
         if (Dictation.busy) Dictation.stop() // keyboard closed mid-sentence: still deliver what you said
     }
 

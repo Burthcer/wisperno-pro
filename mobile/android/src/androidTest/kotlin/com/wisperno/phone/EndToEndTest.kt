@@ -167,6 +167,8 @@ class EndToEndTest {
     @Test fun bubbleTypesThroughAccessibility() {
         val service = "${app.packageName}/${app.packageName}.WisperA11yService"
         run("appops set ${app.packageName} SYSTEM_ALERT_WINDOW allow")
+        run("settings delete secure enabled_accessibility_services") // an unchanged value would not restart it
+        Thread.sleep(500)
         run("settings put secure enabled_accessibility_services $service")
         run("settings put secure accessibility_enabled 1")
         try {
