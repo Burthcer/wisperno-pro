@@ -66,7 +66,7 @@ datas += [("assets/fonts", "assets/fonts")]  # Inter Tight + JetBrains Mono (SIL
 
 a = Analysis(
     ["main.py"],
-    pathex=[],
+    pathex=["mobile/phone_link"],  # the phone link server (src/phone_service.py)
     binaries=binaries,
     datas=datas,
     hiddenimports=[
@@ -96,6 +96,9 @@ a = Analysis(
         "src.audio_cues",
         "src.device_manager",
         "psutil",
+        "src.phone_service", "src.phone_source", "src.model_lock", "src.ui.phone_tab",
+        "dictation_engine", "link_server", "link_crypto", "store", "pairing", "net", "phone_history",
+        "qrcode", "cryptography",
         "pynvml",
         "src.ui.theme",
         "src.ui.floating_pill",

@@ -192,7 +192,7 @@ object Dictation {
                         Laptop.set(Laptop.Status.REFUSED, e.message ?: "")
                         break
                     } catch (e: IOException) {
-                        problem = "Couldn't reach ${pairing.laptopName}. Is it on, with Tailscale and Phone Link running?"
+                        problem = "Couldn't reach ${pairing.laptopName}. Is it on, with Tailscale and Wisperno Pro running?"
                         Laptop.set(Laptop.Status.OFFLINE)
                     } catch (e: Exception) {
                         problem = e.message ?: "Something went wrong talking to the laptop."

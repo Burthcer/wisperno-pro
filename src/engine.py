@@ -19,6 +19,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from loguru import logger
 
 from src import audio_cues
+from src.phone_service import PhoneService
 from src.__version__ import __version__
 from src.config import AppConfig, get_app_data_dir, get_base_dir, get_db_path, load_config, save_config
 from src.database import WispernoDB
@@ -120,6 +121,7 @@ class WispernoEngine(QObject):
         self.db.update_polish_prompt_with_list_rules()
         self._upgrade_to_v18()
         self.vocabulary = Vocabulary(db=self.db)
+        self.phone = PhoneService(self)  # off unless switched on in the Phone tab
 
         self.audio_worker: Optional[AudioWorker] = None
         self.hotkey_worker: Optional[HotkeyWorker] = None
@@ -202,6 +204,8 @@ class WispernoEngine(QObject):
             logger.warning(f"Could not persist the safe-mode preset fallback: {e}")
 
     def start(self) -> None:
+        if getattr(self, "phone", None) and self.phone.enabled:
+            self.phone.start()
         audio_cues.prime()  # make sure Windows' per-app volume for us isn't 0 (see audio_cues.ensure_audible)
         guard_path = self._boot_guard_path()
         try:
@@ -1087,6 +1091,8 @@ class WispernoEngine(QObject):
         threading.Thread(target=self._init_watchdog, daemon=True).start()
 
     def stop(self) -> None:
+        if getattr(self, "phone", None):  # tests build a bare engine
+            self.phone.stop()
         if self.hotkey_worker:
             self.hotkey_worker.stop()
         if self._live_worker is not None:

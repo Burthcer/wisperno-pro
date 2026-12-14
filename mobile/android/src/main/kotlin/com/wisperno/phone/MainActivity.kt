@@ -99,7 +99,7 @@ class MainActivity : Activity(), Dictation.Listener {
         card.addView(Ui.sectionTitle(this, "Laptop"))
         if (p == null) {
             card.addView(Ui.text(this, "Not paired yet", 20f, Ui.PAPER, bold = true), Ui.lp(top = Ui.dp(this, 8)))
-            card.addView(Ui.text(this, "On your laptop, double-click “Pair a New Phone” in the Phone Link folder. A QR code opens in the browser. Then tap below and scan it.",
+            card.addView(Ui.text(this, "On your laptop, open Wisperno Pro and click Phone. A QR code appears there. Then tap below and scan it.",
                 14f, Ui.PILL_TEXT), Ui.lp(top = Ui.dp(this, 6)))
             card.addView(Ui.pill(this, "Pair with laptop", primary = true) { startActivity(Intent(this, PairActivity::class.java)) },
                 Ui.lp(top = Ui.dp(this, 14)))
@@ -325,7 +325,7 @@ class MainActivity : Activity(), Dictation.Listener {
     private fun confirmUnpair() {
         AlertDialog.Builder(this, R.style.DialogTheme)
             .setTitle("Unpair from ${prefs.pairing?.laptopName}?")
-            .setMessage("This phone forgets the laptop's key. To stop the laptop accepting this phone too, run “Start Phone Link --devices” and forget it there.")
+            .setMessage("This phone forgets the laptop's key. To stop the laptop accepting this phone too, remove it under Phone in Wisperno Pro.")
             .setPositiveButton("Unpair") { _, _ -> prefs.pairing = null; build() }
             .setNegativeButton("Cancel", null)
             .show()

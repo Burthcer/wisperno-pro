@@ -87,7 +87,7 @@ object Laptop {
         Status.READY -> "Connected · speech engine ready"
         Status.LOADING -> "Connected · speech engine loading"
         Status.ASLEEP -> "Connected · engine asleep, wakes on your first dictation"
-        Status.OFFLINE -> "Can't reach it. Laptop on? Tailscale on (both)? Phone Link running?"
+        Status.OFFLINE -> "Can't reach it. Laptop on, Wisperno Pro running? Tailscale on (both)?"
         Status.REFUSED -> detail
         else -> "Checking…"
     }

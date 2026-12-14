@@ -62,7 +62,7 @@ class PairActivity : ComponentActivity() {
 
         val top = Ui.vertical(c).apply { setPadding(d(24), d(48), d(24), 0) }
         top.addView(Ui.text(c, "Pair with your laptop", 22f, Ui.PAPER, bold = true))
-        hint = Ui.text(c, "On the laptop, double-click “Pair a New Phone”. Then point this camera at the QR code.", 15f, Ui.PILL_TEXT)
+        hint = Ui.text(c, "In Wisperno Pro on the laptop, click Phone. Then point this camera at the QR code.", 15f, Ui.PILL_TEXT)
         top.addView(hint, Ui.lp(top = d(8)))
         root.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
 
@@ -85,7 +85,7 @@ class PairActivity : ComponentActivity() {
         @Suppress("DEPRECATION")
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startCamera()
-        else hint.text = "No camera permission. Use “Paste code instead”: on the laptop, open “Camera not working?” and copy the code to your phone."
+        else hint.text = "No camera permission. Use “Paste code instead”: on the laptop, click “Copy code” and send it to your phone."
     }
 
     override fun onDestroy() {
@@ -154,7 +154,7 @@ class PairActivity : ComponentActivity() {
         val wrap = FrameLayout(this).apply { setPadding(Ui.dp(this@PairActivity, 20), Ui.dp(this@PairActivity, 8), Ui.dp(this@PairActivity, 20), 0); addView(box) }
         AlertDialog.Builder(this, R.style.DialogTheme)
             .setTitle("Paste the pairing code")
-            .setMessage("On the laptop's pairing page, open “Camera not working?” and copy the code.")
+            .setMessage("In Wisperno Pro on the laptop, click Phone, then “Copy code”.")
             .setView(wrap)
             .setPositiveButton("Pair") { _, _ -> usePayload(box.text.toString()) }
             .setNegativeButton("Cancel", null)
@@ -189,7 +189,7 @@ class PairActivity : ComponentActivity() {
             } catch (e: IOException) {
                 runOnUiThread {
                     hint.text = "Saved, but couldn't reach ${info.laptopName} yet.\n" +
-                        "Check that Tailscale is switched on on this phone and the laptop, and that Phone Link is running. " +
+                        "Check that Tailscale is switched on on this phone and the laptop, and that Wisperno Pro is running. " +
                         "Then finish pairing with “Test connection” in the app within 10 minutes."
                 }
                 return@Thread
