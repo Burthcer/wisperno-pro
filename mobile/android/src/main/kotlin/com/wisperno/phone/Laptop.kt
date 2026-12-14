@@ -1,0 +1,94 @@
+package com.wisperno.phone
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.os.Handler
+import android.os.Looper
+import com.wisperno.phone.link.LinkClient
+import com.wisperno.phone.link.LinkException
+import com.wisperno.phone.link.str
+import java.util.concurrent.CopyOnWriteArraySet
+
+/**
+ * Whether the laptop can be reached right now, shared by the app, the keyboard and the bubble.
+ * Checked when something that shows it appears, when the phone's network changes, after every
+ * dictation, and once a minute while the bubble is on screen.
+ */
+object Laptop {
+    enum class Status { UNKNOWN, CHECKING, READY, LOADING, ASLEEP, OFFLINE, REFUSED }
+
+    @Volatile var status = Status.UNKNOWN
+        private set
+    /** Why it was refused, when it was. */
+    @Volatile var detail = ""
+        private set
+
+    private val main = Handler(Looper.getMainLooper())
+    private val listeners = CopyOnWriteArraySet<() -> Unit>()
+    @Volatile private var checking = false
+    private var callback: ConnectivityManager.NetworkCallback? = null
+
+    fun listen(l: () -> Unit) { listeners.add(l) }
+    fun forget(l: () -> Unit) { listeners.remove(l) }
+
+    fun set(s: Status, why: String = "") {
+        status = s
+        detail = why
+        main.post { listeners.forEach { it() } }
+    }
+
+    /** Re-checks when the network changes (Wi-Fi to mobile data, Tailscale coming up). */
+    fun watch(context: Context) {
+        if (callback != null) return
+        val app = context.applicationContext
+        val cm = app.getSystemService(ConnectivityManager::class.java) ?: return
+        val cb = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { main.postDelayed({ check(app) }, 800) }
+            override fun onLost(network: Network) { main.postDelayed({ check(app) }, 800) }
+        }
+        try { cm.registerDefaultNetworkCallback(cb); callback = cb } catch (_: Exception) {}
+    }
+
+    fun check(context: Context) {
+        val app = context.applicationContext
+        val prefs = Prefs(app)
+        val pairing = prefs.pairing
+        if (pairing == null) { set(Status.UNKNOWN); return }
+        if (checking || Dictation.busy) return
+        checking = true
+        if (status == Status.UNKNOWN) set(Status.CHECKING)
+        Thread({
+            val c = LinkClient(pairing, prefs.deviceName, connectTimeoutMs = 3000)
+            try {
+                val w = c.connect(prefs.lastHost)
+                prefs.lastHost = c.connectedHost
+                prefs.pairingConfirmed = true
+                set(when (w.str("engine")) { "ready" -> Status.READY; "loading" -> Status.LOADING; else -> Status.ASLEEP })
+            } catch (e: LinkException) {
+                set(Status.REFUSED, e.message ?: "The laptop refused this phone.")
+            } catch (e: Exception) {
+                set(Status.OFFLINE)
+            } finally {
+                c.close()
+                checking = false
+            }
+        }, "wisperno-status").start()
+    }
+
+    fun dotColour(): Int = when (status) {
+        Status.READY, Status.ASLEEP -> Ui.GREEN
+        Status.LOADING -> Ui.PERIWINKLE
+        Status.OFFLINE, Status.REFUSED -> Ui.AMBER
+        else -> Ui.MUTED
+    }
+
+    fun describe(): String = when (status) {
+        Status.READY -> "Connected · speech engine ready"
+        Status.LOADING -> "Connected · speech engine loading"
+        Status.ASLEEP -> "Connected · engine asleep, wakes on your first dictation"
+        Status.OFFLINE -> "Can't reach it. Laptop on? Tailscale on (both)? Phone Link running?"
+        Status.REFUSED -> detail
+        else -> "Checking…"
+    }
+}

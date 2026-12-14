@@ -2,6 +2,7 @@ package com.wisperno.phone.link
 
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.EOFException
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -68,7 +69,7 @@ class LinkClient(
         flush()
         val challenge = try {
             LinkCrypto.decodeHandshake(readFrame())
-        } catch (e: IOException) {
+        } catch (e: EOFException) {
             // The laptop hangs up on phones it doesn't know (unpaired, forgotten, or code expired).
             throw LinkException("${info.laptopName} didn't recognise this phone. Pair again.")
         }
@@ -80,7 +81,7 @@ class LinkClient(
         flush()
         val ok = try {
             recv()
-        } catch (e: IOException) {
+        } catch (e: EOFException) {
             throw LinkException("${info.laptopName} didn't accept this phone's key. Pair again.")
         }
         if (ok.str("op") != "ok") throw LinkException("laptop refused the connection")

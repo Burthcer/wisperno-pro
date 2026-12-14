@@ -24,23 +24,32 @@ class DictationIme : InputMethodService(), Dictation.Listener {
     private var mic: MicButton? = null
     private var status: TextView? = null
     private var modeChip: TextView? = null
+    private var retryChip: TextView? = null
+    private val showStatus: () -> Unit = { if (!Dictation.busy) showIdle() }
     private var lastInserted: String? = null
     private val handler = Handler(Looper.getMainLooper())
 
     override fun onCreate() {
         super.onCreate()
         prefs = Prefs(this)
+        Laptop.listen(showStatus)
+    }
+
+    override fun onDestroy() {
+        Laptop.forget(showStatus)
+        super.onDestroy()
     }
 
     override fun onCreateInputView(): View {
         val v = KeyboardView.build(this, this)
-        mic = v.mic; status = v.status; modeChip = v.mode
+        mic = v.mic; status = v.status; modeChip = v.mode; retryChip = v.retry
         return v.root
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         refreshIdle()
+        Laptop.check(this)
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -50,15 +59,25 @@ class DictationIme : InputMethodService(), Dictation.Listener {
 
     private fun refreshIdle() {
         if (Dictation.busy) return
-        val p = prefs.pairing
         mic?.state = MicButton.State.IDLE
+        showIdle()
+    }
+
+    private fun showIdle() {
+        val p = prefs.pairing
+        val offline = Laptop.status == Laptop.Status.OFFLINE
         status?.text = when {
             p == null -> "Open Wisperno to pair with your laptop"
+            offline -> "Can't reach ${p.laptopName} right now"
             prefs.holdToTalk -> "Hold the mic and talk · ${p.laptopName}"
             else -> "Tap the mic and talk · ${p.laptopName}"
         }
+        status?.setTextColor(if (offline) Ui.AMBER else Ui.PILL_TEXT)
         modeChip?.text = modeLabel(prefs.mode)
+        retryChip?.visibility = if (Dictation.canRetry) View.VISIBLE else View.GONE
     }
+
+    fun retry() { Dictation.retry(this, this) }
 
     // --- actions from the keyboard view ----------------------------------------------------------------------
 
@@ -139,6 +158,8 @@ class DictationIme : InputMethodService(), Dictation.Listener {
     override fun onState(state: MicButton.State, message: String) {
         mic?.state = state
         status?.text = message
+        status?.setTextColor(if (state == MicButton.State.ERROR) Ui.AMBER else Ui.PILL_TEXT)
+        retryChip?.visibility = if (Dictation.canRetry) View.VISIBLE else View.GONE
         if (state == MicButton.State.IDLE || state == MicButton.State.ERROR) {
             handler.removeCallbacksAndMessages(null)
             handler.postDelayed({ refreshIdle() }, if (state == MicButton.State.ERROR) 5000 else 3000)
@@ -172,7 +193,7 @@ object Spacing {
 }
 
 /** The keyboard's views, built in code. */
-class KeyboardView private constructor(val root: View, val mic: MicButton, val status: TextView, val mode: TextView) {
+class KeyboardView private constructor(val root: View, val mic: MicButton, val status: TextView, val mode: TextView, val retry: TextView) {
     companion object {
         fun build(ime: DictationIme, ctx: android.content.Context): KeyboardView {
             val c = ctx
@@ -187,8 +208,16 @@ class KeyboardView private constructor(val root: View, val mic: MicButton, val s
             top.addView(status, Ui.lp(0, weight = 1f))
             val mode = Ui.pill(c, "Clean") { ime.cycleMode() }.apply {
                 textSize = 12f
-                setPadding(d(12), d(6), d(12), d(6))
+                setPadding(d(12), d(6), d(14), d(9))
+                minHeight = 0
             }
+            val retry = Ui.pill(c, "↻ Retry", primary = true) { ime.retry() }.apply {
+                textSize = 12f
+                setPadding(d(12), d(6), d(14), d(9))
+                minHeight = 0
+                visibility = View.GONE
+            }
+            top.addView(retry, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = d(8) })
             top.addView(mode)
             root.addView(top)
 
@@ -226,7 +255,7 @@ class KeyboardView private constructor(val root: View, val mic: MicButton, val s
             Repeater.attach(del) { ime.backspace() }
             key("⏎", 1.2f) { ime.enter() }
             root.addView(bottom, Ui.lp(top = d(8)))
-            return KeyboardView(root, mic, status, mode)
+            return KeyboardView(root, mic, status, mode, retry)
         }
     }
 }

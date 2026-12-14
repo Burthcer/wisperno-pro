@@ -8,7 +8,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.content.res.ColorStateList
 import android.util.TypedValue
@@ -22,25 +24,51 @@ import android.widget.Switch
 import android.widget.TextView
 import android.view.animation.LinearInterpolator
 
-/** Wisperno Pro's colours and a few view builders, so the phone app looks like the laptop app. */
+/** Wisperno Pro's design tokens (src/ui/theme.py) and a few view builders, so the phone matches the laptop app. */
 object Ui {
-    const val INK = 0xFF17191D.toInt()
+    const val INK = 0xFF17191D.toInt()          // ink black, the app background
     const val INK_DEEP = 0xFF101215.toInt()
     const val PAPER = 0xFFF3F0E8.toInt()
     const val COBALT = 0xFF285296.toInt()
-    const val PERIWINKLE = 0xFFA9C6FF.toInt()
-    const val NAVY = 0xFF162A48.toInt()
-    const val LIME = 0xFFDDEB79.toInt()
+    const val PERIWINKLE = 0xFFA9C6FF.toInt()   // primary
+    const val NAVY = 0xFF162A48.toInt()         // text on periwinkle / lime
+    const val LIME = 0xFFDDEB79.toInt()         // recording
     const val CARD = 0xFF20242A.toInt()
     const val BORDER = 0xFF323840.toInt()
+    const val BORDER_STRONG = 0xFF4A515C.toInt()
     const val PILL = 0xFF2A2F37.toInt()
+    const val PILL_BORDER = 0xFF3C424B.toInt()
+    const val PILL_SHADOW = 0xD9050607.toInt()  // the hard offset "comic panel" shadow
     const val PILL_TEXT = 0xFFB3BAC4.toInt()
-    const val MUTED = 0xFF8A919C.toInt()
+    const val MUTED = 0xFF8E96A1.toInt()
     const val AMBER = 0xFFF2C14E.toInt()
-    const val GREEN = 0xFF7EE2A8.toInt()
+    const val GREEN = 0xFF9FE0B5.toInt()
 
-    /** Bubble colour choices. */
-    val SWATCHES = intArrayOf(COBALT, 0xFF3464B2.toInt(), PERIWINKLE, LIME, 0xFFE07A5F.toInt(), 0xFF8E7DBE.toInt(), PAPER, 0xFF2A2F37.toInt())
+    /** Bubble accent choices. */
+    val SWATCHES = intArrayOf(PERIWINKLE, LIME, PAPER, GREEN, AMBER, 0xFFF28B7D.toInt(), 0xFF3464B2.toInt(), 0xFF8E7DBE.toInt())
+
+    // --- the PC app's three typefaces (assets), at any weight ------------------------------------------------
+
+    private val faces = HashMap<String, Typeface>()
+
+    private fun face(c: Context, file: String, weight: Int): Typeface = faces.getOrPut("$file$weight") {
+        Typeface.Builder(c.applicationContext.assets, file)
+            .setFontVariationSettings("'wght' $weight").setWeight(weight).build() ?: Typeface.DEFAULT
+    }
+
+    fun sans(c: Context, weight: Int = 400): Typeface = face(c, "InterTight-Variable.ttf", weight)
+    fun mono(c: Context, weight: Int = 400): Typeface = face(c, "JetBrainsMono-Variable.ttf", weight)
+    /** The editorial accent: page titles only. */
+    fun serif(c: Context, weight: Int = 600): Typeface = face(c, "SourceSerif4-Variable.ttf", weight)
+
+    /** [top] sitting on a hard ink shadow, offset down and right. */
+    fun shadowed(c: Context, top: Drawable, radiusPx: Float): LayerDrawable {
+        val dx = dp(c, 2.5f); val dy = dp(c, 3f)
+        return LayerDrawable(arrayOf(rounded(PILL_SHADOW, radiusPx), top)).apply {
+            setLayerInset(0, dx, dy, 0, 0)
+            setLayerInset(1, 0, 0, dx, dy)
+        }
+    }
 
     fun dp(c: Context, v: Float): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, c.resources.displayMetrics).toInt()
@@ -54,7 +82,7 @@ object Ui {
             if (stroke > 0) setStroke(stroke, strokeColor)
         }
 
-    fun ripple(base: GradientDrawable, rippleColor: Int = 0x33FFFFFF): RippleDrawable =
+    fun ripple(base: Drawable, rippleColor: Int = 0x33FFFFFF): RippleDrawable =
         RippleDrawable(ColorStateList.valueOf(rippleColor), base, null)
 
     fun text(c: Context, s: CharSequence, sizeSp: Float = 15f, color: Int = PAPER, bold: Boolean = false): TextView =
@@ -62,7 +90,7 @@ object Ui {
             text = s
             setTextColor(color)
             textSize = sizeSp
-            typeface = if (bold) Typeface.create("sans-serif-medium", Typeface.NORMAL) else Typeface.create("sans-serif", Typeface.NORMAL)
+            typeface = sans(c, if (bold) 600 else 400)
             setLineSpacing(0f, 1.15f)
         }
 
@@ -73,28 +101,34 @@ object Ui {
     }
 
     fun card(c: Context): LinearLayout = vertical(c).apply {
-        background = rounded(CARD, dp(c, 20).toFloat(), 1, BORDER)
+        val r = dp(c, 18).toFloat()
+        background = shadowed(c, rounded(CARD, r, dp(c, 1), BORDER), r)
         val p = dp(c, 18)
-        setPadding(p, p, p, p)
+        setPadding(p, p, p + dp(c, 2), p + dp(c, 3))
     }
 
     fun lp(w: Int = ViewGroup.LayoutParams.MATCH_PARENT, h: Int = ViewGroup.LayoutParams.WRAP_CONTENT,
            top: Int = 0, bottom: Int = 0, weight: Float = 0f): LinearLayout.LayoutParams =
         LinearLayout.LayoutParams(w, h, weight).apply { topMargin = top; bottomMargin = bottom }
 
-    /** A rounded pill button. [primary] = cobalt fill, otherwise dark grey. */
+    /** A rounded pill button. [primary] = periwinkle fill with navy text, otherwise dark grey. */
     fun pill(c: Context, label: String, primary: Boolean = false, onClick: (View) -> Unit): TextView =
-        text(c, label, 14f, if (primary) PAPER else PILL_TEXT, bold = true).apply {
+        text(c, label, 14f, if (primary) NAVY else PAPER, bold = true).apply {
             gravity = Gravity.CENTER
+            val r = dp(c, 22).toFloat()
+            val fill = if (primary) rounded(PERIWINKLE, r) else rounded(PILL, r, dp(c, 1), PILL_BORDER)
+            background = ripple(shadowed(c, fill, r))
             val ph = dp(c, 16); val pv = dp(c, 10)
-            setPadding(ph, pv, ph, pv)
-            background = ripple(rounded(if (primary) COBALT else PILL, dp(c, 22).toFloat()))
+            setPadding(ph, pv, ph + dp(c, 2), pv + dp(c, 3))
+            minHeight = dp(c, 44)
             isClickable = true
+            isFocusable = true
             setOnClickListener { onClick(it) }
         }
 
-    fun sectionTitle(c: Context, s: String): TextView = text(c, s.uppercase(), 12f, MUTED, bold = true).apply {
-        letterSpacing = 0.08f
+    fun sectionTitle(c: Context, s: String): TextView = text(c, s.uppercase(), 11.5f, PERIWINKLE).apply {
+        typeface = mono(c, 600)
+        letterSpacing = 0.1f
     }
 
     /** A labelled switch row with an optional explanation underneath. */
@@ -107,7 +141,7 @@ object Ui {
         val sw = Switch(c).apply {
             isChecked = checked
             thumbTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(PERIWINKLE, PILL_TEXT))
-            trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(COBALT, BORDER))
+            trackTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(COBALT, BORDER_STRONG))
             setOnCheckedChangeListener { _, b -> onChange(b) }
         }
         row.addView(sw)
@@ -127,8 +161,8 @@ object Ui {
         fun paint(sel: String) {
             options.forEachIndexed { i, (key, _) ->
                 val on = key == sel
-                views[i].background = if (on) rounded(COBALT, dp(c, 10).toFloat()) else null
-                views[i].setTextColor(if (on) PAPER else PILL_TEXT)
+                views[i].background = if (on) rounded(PERIWINKLE, dp(c, 10).toFloat()) else null
+                views[i].setTextColor(if (on) NAVY else PILL_TEXT)
             }
         }
         options.forEach { (key, label) ->
@@ -187,7 +221,7 @@ class MicButton(context: Context) : View(context) {
     var level: Float = 0f
         set(v) { field = field * 0.5f + v.coerceIn(0f, 1f) * 0.5f; invalidate() }
 
-    var fillColor: Int = Ui.COBALT
+    var fillColor: Int = Ui.PERIWINKLE
         set(v) { field = v; invalidate() }
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -219,8 +253,9 @@ class MicButton(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         val w = width.toFloat(); val h = height.toFloat()
-        val cx = w / 2; val cy = h / 2
-        val r = minOf(w, h) / 2
+        val drop = minOf(w, h) * 0.035f
+        val cx = w / 2 - drop / 2; val cy = h / 2 - drop / 2
+        val r = minOf(w, h) / 2 - drop
         val stroke = r * 0.09f
         val inner = r - stroke * 1.6f
         val listening = state == State.LISTENING
@@ -235,6 +270,10 @@ class MicButton(context: Context) : View(context) {
             canvas.drawCircle(cx, cy, inner + (r - inner) * (0.4f + 0.6f * level), fill)
             fill.alpha = 255
         }
+        val colour = fill.color
+        fill.color = Ui.PILL_SHADOW
+        canvas.drawCircle(cx + drop, cy + drop, inner, fill)
+        fill.color = colour
         canvas.drawCircle(cx, cy, inner, fill)
         if (state == State.CONNECTING || state == State.WORKING) {
             ring.color = Ui.PERIWINKLE; ring.strokeWidth = stroke
@@ -243,7 +282,7 @@ class MicButton(context: Context) : View(context) {
         }
         // mic glyph (or a stop square while listening)
         val dark = listening || state == State.ERROR || isLight(fillColor)
-        val glyph = if (dark) Ui.INK else Ui.PAPER
+        val glyph = if (dark) Ui.NAVY else Ui.PAPER
         icon.color = glyph; iconStroke.color = glyph
         val s = inner * 0.55f
         if (listening) {

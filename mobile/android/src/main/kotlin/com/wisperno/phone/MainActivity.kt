@@ -22,9 +22,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
-import com.wisperno.phone.link.LinkClient
-import com.wisperno.phone.link.LinkException
-import com.wisperno.phone.link.str
 
 /** Home screen: laptop status, try-it mic, setup checklist, settings, bubble look, history. */
 class MainActivity : Activity(), Dictation.Listener {
@@ -34,12 +31,9 @@ class MainActivity : Activity(), Dictation.Listener {
     private var tryStatus: TextView? = null
     private var tryResult: TextView? = null
     private var laptopStatus: TextView? = null
-    private var preview: MicButton? = null
-    /** Screenshot/demo mode: draws the screen from [demo] state without touching the network. */
-    var demo: Demo? = null
     private var lastResult: String? = null
-
-    data class Demo(val connected: Boolean, val resultText: String?, val listening: Boolean)
+    private var retryButton: View? = null
+    private val showStatus: () -> Unit = { paintStatus() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,8 +55,15 @@ class MainActivity : Activity(), Dictation.Listener {
     override fun onResume() {
         super.onResume()
         build()
-        if (demo == null) checkLaptop()
+        Laptop.listen(showStatus)
+        Laptop.watch(this)
+        Laptop.check(this)
         if (prefs.bubbleOn && Settings.canDrawOverlays(this) && !BubbleService.running) BubbleService.start(this)
+    }
+
+    override fun onPause() {
+        Laptop.forget(showStatus)
+        super.onPause()
     }
 
     // --- layout ----------------------------------------------------------------------------------------------
@@ -86,7 +87,7 @@ class MainActivity : Activity(), Dictation.Listener {
         val logo = ImageView(this).apply { setImageResource(R.drawable.logo) }
         row.addView(logo, LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)))
         val col = Ui.vertical(this)
-        col.addView(Ui.text(this, "Wisperno", 24f, Ui.PAPER, bold = true))
+        col.addView(Ui.text(this, "Wisperno", 28f, Ui.PAPER).apply { typeface = Ui.serif(this@MainActivity) })
         col.addView(Ui.text(this, "Phone dictation, written by your laptop", 13f, Ui.MUTED))
         row.addView(col, Ui.lp(0, weight = 1f).apply { marginStart = Ui.dp(this@MainActivity, 12) })
         return row
@@ -105,13 +106,13 @@ class MainActivity : Activity(), Dictation.Listener {
             return card
         }
         card.addView(Ui.text(this, p.laptopName, 20f, Ui.PAPER, bold = true), Ui.lp(top = Ui.dp(this, 8)))
-        laptopStatus = Ui.text(this, demo?.let { if (it.connected) "● Connected · speech engine ready" else "● Can't reach it" } ?: "● Checking…",
-            14f, if (demo?.connected == true) Ui.GREEN else Ui.PILL_TEXT)
+        laptopStatus = Ui.text(this, "", 14f, Ui.PILL_TEXT)
+        paintStatus()
         card.addView(laptopStatus, Ui.lp(top = Ui.dp(this, 4)))
         val lat = prefs.lastLatencyMs
-        if (lat > 0) card.addView(Ui.text(this, "Last dictation: text back ${"%.1f".format(lat / 1000.0)} s after you stopped", 13f, Ui.MUTED), Ui.lp(top = Ui.dp(this, 4)))
+        if (lat > 0) card.addView(Ui.text(this, "Last dictation: text back ${"%.1f".format(lat / 1000.0)} s after you stopped", 12f, Ui.MUTED).apply { typeface = Ui.mono(this@MainActivity) }, Ui.lp(top = Ui.dp(this, 6)))
         val row = Ui.horizontal(this)
-        row.addView(Ui.pill(this, "Test connection") { checkLaptop(loud = true) })
+        row.addView(Ui.pill(this, "Test") { Laptop.set(Laptop.Status.CHECKING); Laptop.check(this) })
         row.addView(Ui.pill(this, "Pair again") { startActivity(Intent(this, PairActivity::class.java)) },
             Ui.lp(-2).apply { marginStart = Ui.dp(this@MainActivity, 8) })
         row.addView(Ui.pill(this, "Unpair") { confirmUnpair() }, Ui.lp(-2).apply { marginStart = Ui.dp(this@MainActivity, 8) })
@@ -125,15 +126,18 @@ class MainActivity : Activity(), Dictation.Listener {
         val row = Ui.horizontal(this)
         val mic = MicButton(this).apply {
             setOnClickListener { Dictation.toggle(this@MainActivity, packageName, this@MainActivity) }
-            if (demo?.listening == true) { state = MicButton.State.LISTENING; level = 0.7f; level = 0.7f }
+            contentDescription = "Try dictation"
         }
         tryMic = mic
         row.addView(mic, LinearLayout.LayoutParams(Ui.dp(this, 76), Ui.dp(this, 76)))
-        tryStatus = Ui.text(this, if (demo?.listening == true) "Listening… → ${prefs.pairing?.laptopName ?: "laptop"}" else "Tap and say something. Tap again when you're done.",
-            14f, Ui.PILL_TEXT)
+        tryStatus = Ui.text(this, "Tap and say something. Tap again when you're done.", 14f, Ui.PILL_TEXT)
         row.addView(tryStatus, Ui.lp(0, weight = 1f).apply { marginStart = Ui.dp(this@MainActivity, 14) })
         card.addView(row, Ui.lp(top = Ui.dp(this, 10)))
-        tryResult = Ui.text(this, demo?.resultText ?: lastResult ?: "", 16f, Ui.PAPER).apply {
+        val retry = Ui.pill(this, "↻ Retry last recording", primary = true) { Dictation.retry(this, this) }
+        retry.visibility = if (Dictation.canRetry) View.VISIBLE else View.GONE
+        retryButton = retry
+        card.addView(retry, Ui.lp(top = Ui.dp(this, 12)))
+        tryResult = Ui.text(this, lastResult ?: "", 16f, Ui.PAPER).apply {
             setTextIsSelectable(true)
             background = Ui.rounded(Ui.INK_DEEP, Ui.dp(this@MainActivity, 14).toFloat())
             val pd = Ui.dp(this@MainActivity, 14); setPadding(pd, pd, pd, pd)
@@ -211,7 +215,8 @@ class MainActivity : Activity(), Dictation.Listener {
             prefs.keepOnLaptop) { prefs.keepOnLaptop = it }, Ui.lp(top = Ui.dp(this, 6)))
         val fbAvail = PhoneFallback.available(this)
         card.addView(Ui.switchRow(this, "Use this phone when the laptop is off",
-            if (fbAvail) "Falls back to the phone's own speech recogniser, so you never lose what you said." else "Not available on this phone.",
+            if (fbAvail) "Uses the phone's offline speech recogniser. The audio stays on this phone."
+            else "This phone has no offline speech recogniser (needs Android 13+). Your recording is kept so you can retry.",
             prefs.phoneFallback && fbAvail) { prefs.phoneFallback = it })
         card.addView(Ui.switchRow(this, "Smart spacing", "Adds a space before your text when needed", prefs.smartSpacing) { prefs.smartSpacing = it })
         card.addView(Ui.switchRow(this, "Hold to talk on the keyboard", "Hold the mic while you speak, let go to send", prefs.holdToTalk) { prefs.holdToTalk = it })
@@ -230,20 +235,22 @@ class MainActivity : Activity(), Dictation.Listener {
         val card = Ui.card(this)
         card.addView(Ui.sectionTitle(this, "Bubble look"))
         val holder = FrameLayout(this)
-        val pv = MicButton(this).apply { fillColor = prefs.bubbleColor; alpha = prefs.bubbleOpacity / 100f }
-        preview = pv
-        holder.addView(pv, FrameLayout.LayoutParams(Ui.dp(this, prefs.bubbleSize), Ui.dp(this, prefs.bubbleSize), Gravity.CENTER))
+        val pv = PillView(this).apply {
+            accent = prefs.bubbleColor; alpha = prefs.bubbleOpacity / 100f
+            capsule = Ui.dp(this@MainActivity, prefs.bubbleSize * 0.72f); dot = Ui.GREEN
+        }
+        holder.addView(pv, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         holder.background = Ui.rounded(Ui.INK_DEEP, Ui.dp(this, 14).toFloat())
         card.addView(holder, Ui.lp(h = Ui.dp(this, 110), top = Ui.dp(this, 10)))
         card.addView(Ui.slider(this, "Size", 40, 84, prefs.bubbleSize, { "$it dp" }) { v ->
             prefs.bubbleSize = v
-            pv.layoutParams = FrameLayout.LayoutParams(Ui.dp(this, v), Ui.dp(this, v), Gravity.CENTER)
+            pv.capsule = Ui.dp(this, v * 0.72f)
             refreshBubble()
         }, Ui.lp(top = Ui.dp(this, 8)))
         card.addView(Ui.slider(this, "See-through when idle", 30, 100, prefs.bubbleOpacity, { "$it%" }) { v ->
             prefs.bubbleOpacity = v; pv.alpha = v / 100f; refreshBubble()
         })
-        card.addView(Ui.text(this, "Colour", 15f, Ui.PAPER), Ui.lp(top = Ui.dp(this, 6)))
+        card.addView(Ui.text(this, "Accent", 15f, Ui.PAPER), Ui.lp(top = Ui.dp(this, 6)))
         val swatches = Ui.horizontal(this)
         val dots = ArrayList<View>()
         fun paint() {
@@ -253,7 +260,8 @@ class MainActivity : Activity(), Dictation.Listener {
         }
         Ui.SWATCHES.forEach { col ->
             val dot = View(this).apply {
-                setOnClickListener { prefs.bubbleColor = col; pv.fillColor = col; paint(); refreshBubble() }
+                contentDescription = "Accent colour"
+                setOnClickListener { prefs.bubbleColor = col; pv.accent = col; paint(); refreshBubble() }
             }
             dots.add(dot)
             swatches.addView(dot, LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 32)).apply { marginEnd = Ui.dp(this@MainActivity, 10) })
@@ -288,7 +296,7 @@ class MainActivity : Activity(), Dictation.Listener {
             val meta = DateUtils.getRelativeTimeSpanString(item.time).toString() +
                 (if (item.app.isNotEmpty() && item.app != packageName) " · ${appLabel(item.app)}" else "") +
                 (if (item.where == "phone") " · on phone" else " · ${"%.1f".format(item.ms / 1000.0)} s")
-            col.addView(Ui.text(this, meta, 12f, Ui.MUTED), Ui.lp(top = Ui.dp(this, 3)))
+            col.addView(Ui.text(this, meta, 11f, Ui.MUTED).apply { typeface = Ui.mono(this@MainActivity) }, Ui.lp(top = Ui.dp(this, 3)))
             card.addView(col)
         }
         return card
@@ -323,33 +331,13 @@ class MainActivity : Activity(), Dictation.Listener {
             .show()
     }
 
-    private fun checkLaptop(loud: Boolean = false) {
-        val p = prefs.pairing ?: return
-        laptopStatus?.text = "● Checking…"
-        laptopStatus?.setTextColor(Ui.PILL_TEXT)
-        Thread {
-            val (text, color) = try {
-                val c = LinkClient(p, prefs.deviceName, connectTimeoutMs = 3000)
-                val w = c.connect(prefs.lastHost)
-                prefs.lastHost = c.connectedHost
-                prefs.pairingConfirmed = true
-                c.close()
-                when (w.str("engine")) {
-                    "ready" -> "● Connected · speech engine ready" to Ui.GREEN
-                    "loading" -> "● Connected · speech engine loading" to Ui.AMBER
-                    else -> "● Connected · engine asleep, wakes on your first dictation" to Ui.GREEN
-                }
-            } catch (e: LinkException) {
-                "● ${e.message}" to Ui.AMBER
-            } catch (e: Exception) {
-                "● Can't reach it. Laptop on? Tailscale on (both)? Phone Link running?" to Ui.AMBER
-            }
-            runOnUiThread {
-                laptopStatus?.text = text
-                laptopStatus?.setTextColor(color)
-                if (loud) Toast.makeText(this, text.removePrefix("● "), Toast.LENGTH_SHORT).show()
-            }
-        }.start()
+    private fun paintStatus() {
+        laptopStatus?.text = "● ${Laptop.describe()}"
+        laptopStatus?.setTextColor(when (Laptop.status) {
+            Laptop.Status.OFFLINE, Laptop.Status.REFUSED, Laptop.Status.LOADING -> Ui.AMBER
+            Laptop.Status.READY, Laptop.Status.ASLEEP -> Ui.GREEN
+            else -> Ui.PILL_TEXT
+        })
     }
 
     // --- Dictation.Listener ---------------------------------------------------------------------------------
@@ -357,6 +345,7 @@ class MainActivity : Activity(), Dictation.Listener {
     override fun onState(state: MicButton.State, message: String) {
         tryMic?.state = state
         tryStatus?.text = message
+        retryButton?.visibility = if (Dictation.canRetry) View.VISIBLE else View.GONE
     }
 
     override fun onLevel(level: Float) { tryMic?.level = level }
