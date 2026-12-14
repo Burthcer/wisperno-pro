@@ -175,8 +175,11 @@ class PhoneLinkServer:
                                "server_ms": round((time.perf_counter() - current["t0"]) * 1000)})
                 writer.write(with_length(session.seal_json(result)))
                 self.dictations += 1
+                how = result["cleanup"]
+                if current["mode"] == "polish" and how == "rules":
+                    how = "rules: no room on the graphics card for AI polish"
                 self.log(f"  Phone dictation: {result['seconds']:.1f} s of speech, text ready {result['total_ms']} ms "
-                         f"after you stopped ({result['cleanup']}).")
+                         f"after you stopped ({how}).")
                 if current["keep_on_pc"] and result.get("text") and self.history_writer:
                     try:
                         self.history_writer(device.name, current["app"], result)
