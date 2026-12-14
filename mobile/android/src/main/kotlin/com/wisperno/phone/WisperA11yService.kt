@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -44,7 +45,10 @@ class WisperA11yService : AccessibilityService() {
         if (node.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
             // give your old clipboard back once the app has taken the paste
             Handler(Looper.getMainLooper()).postDelayed({
-                try { if (saved != null) clip.setPrimaryClip(saved) else clip.clearPrimaryClip() } catch (_: Exception) {}
+                try {
+                    if (saved != null) clip.setPrimaryClip(saved)
+                    else if (Build.VERSION.SDK_INT >= 28) clip.clearPrimaryClip()
+                } catch (_: Exception) {}
             }, 600)
             return true
         }

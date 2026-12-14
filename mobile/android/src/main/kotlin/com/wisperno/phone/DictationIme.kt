@@ -1,7 +1,9 @@
 package com.wisperno.phone
 
 import android.content.Intent
+import android.annotation.SuppressLint
 import android.inputmethodservice.InputMethodService
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.text.TextUtils
@@ -142,7 +144,11 @@ class DictationIme : InputMethodService(), Dictation.Listener {
 
     fun nextKeyboard() {
         if (Dictation.busy) Dictation.cancel()
-        if (!switchToPreviousInputMethod()) switchToNextInputMethod(false)
+        if (Build.VERSION.SDK_INT >= 28) {
+            if (!switchToPreviousInputMethod()) switchToNextInputMethod(false)
+        } else {
+            pickKeyboard()
+        }
     }
 
     fun pickKeyboard() {
@@ -195,6 +201,7 @@ object Spacing {
 /** The keyboard's views, built in code. */
 class KeyboardView private constructor(val root: View, val mic: MicButton, val status: TextView, val mode: TextView, val retry: TextView) {
     companion object {
+        @SuppressLint("ClickableViewAccessibility") // the touch listener only watches; clicks still go through
         fun build(ime: DictationIme, ctx: android.content.Context): KeyboardView {
             val c = ctx
             val d = { v: Int -> Ui.dp(c, v) }
@@ -262,6 +269,7 @@ class KeyboardView private constructor(val root: View, val mic: MicButton, val s
 
 /** Hold-to-repeat for backspace. */
 object Repeater {
+    @SuppressLint("ClickableViewAccessibility") // long-press repeat; a normal click still works
     fun attach(v: View, action: () -> Unit) {
         val h = Handler(Looper.getMainLooper())
         val tick = object : Runnable {

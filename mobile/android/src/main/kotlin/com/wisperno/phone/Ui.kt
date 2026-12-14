@@ -1,6 +1,7 @@
 package com.wisperno.phone
 
 import android.animation.ValueAnimator
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -303,6 +304,9 @@ class MicButton(context: Context) : View(context) {
         }
     }
 
+    override fun performClick(): Boolean = super.performClick()
+
+    @SuppressLint("ClickableViewAccessibility") // super.onTouchEvent does the click
     override fun onTouchEvent(event: MotionEvent): Boolean {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> animate().scaleX(0.92f).scaleY(0.92f).setDuration(80).start()

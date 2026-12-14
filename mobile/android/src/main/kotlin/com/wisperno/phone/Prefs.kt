@@ -6,6 +6,7 @@ import android.os.Build
 import android.provider.Settings
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import androidx.core.content.edit
 import com.wisperno.phone.link.LinkCrypto
 import com.wisperno.phone.link.PairingInfo
 import java.security.KeyStore
@@ -41,87 +42,87 @@ class Prefs(context: Context) {
             }
         }
         set(v) {
-            val e = sp.edit()
-            if (v == null) {
-                listOf("laptop", "hosts", "port", "device", "key", "lastHost", "paired").forEach { e.remove(it) }
-            } else {
-                e.putString("laptop", v.laptopName).putString("hosts", v.hosts.joinToString("\n"))
-                    .putInt("port", v.port).putString("device", v.deviceId).putString("key", wrap(v.key))
-                    .remove("lastHost").putBoolean("paired", false)
+            sp.edit {
+                if (v == null) {
+                    listOf("laptop", "hosts", "port", "device", "key", "lastHost", "paired").forEach { remove(it) }
+                } else {
+                    putString("laptop", v.laptopName).putString("hosts", v.hosts.joinToString("\n"))
+                        .putInt("port", v.port).putString("device", v.deviceId).putString("key", wrap(v.key))
+                        .remove("lastHost").putBoolean("paired", false)
+                }
             }
-            e.apply()
         }
 
     /** True once the laptop has accepted this phone at least once. */
     var pairingConfirmed: Boolean
         get() = sp.getBoolean("paired", false)
-        set(v) = sp.edit().putBoolean("paired", v).apply()
+        set(v) = sp.edit {putBoolean("paired", v)}
 
     var lastHost: String?
         get() = sp.getString("lastHost", null)
-        set(v) = sp.edit().putString("lastHost", v).apply()
+        set(v) = sp.edit {putString("lastHost", v)}
 
     var lastLatencyMs: Long
         get() = sp.getLong("lastLatency", -1)
-        set(v) = sp.edit().putLong("lastLatency", v).apply()
+        set(v) = sp.edit {putLong("lastLatency", v)}
 
     // --- settings --------------------------------------------------------------------------------------------
 
     /** "clean" (tidy up, offline rules), "polish" (laptop's AI clean-up when it has room), "raw". */
     var mode: String
         get() = sp.getString("mode", "clean")!!
-        set(v) = sp.edit().putString("mode", v).apply()
+        set(v) = sp.edit {putString("mode", v)}
 
     var keepOnLaptop: Boolean
         get() = sp.getBoolean("keepOnLaptop", false)
-        set(v) = sp.edit().putBoolean("keepOnLaptop", v).apply()
+        set(v) = sp.edit {putBoolean("keepOnLaptop", v)}
 
     var phoneFallback: Boolean
         get() = sp.getBoolean("fallback", true)
-        set(v) = sp.edit().putBoolean("fallback", v).apply()
+        set(v) = sp.edit {putBoolean("fallback", v)}
 
     var saveHistory: Boolean
         get() = sp.getBoolean("history", true)
-        set(v) = sp.edit().putBoolean("history", v).apply()
+        set(v) = sp.edit {putBoolean("history", v)}
 
     var haptics: Boolean
         get() = sp.getBoolean("haptics", true)
-        set(v) = sp.edit().putBoolean("haptics", v).apply()
+        set(v) = sp.edit {putBoolean("haptics", v)}
 
     var smartSpacing: Boolean
         get() = sp.getBoolean("smartSpacing", true)
-        set(v) = sp.edit().putBoolean("smartSpacing", v).apply()
+        set(v) = sp.edit {putBoolean("smartSpacing", v)}
 
     var bubbleOn: Boolean
         get() = sp.getBoolean("bubbleOn", false)
-        set(v) = sp.edit().putBoolean("bubbleOn", v).apply()
+        set(v) = sp.edit {putBoolean("bubbleOn", v)}
 
     /** Bubble diameter in dp. */
     var bubbleSize: Int
         get() = sp.getInt("bubbleSize", 56)
-        set(v) = sp.edit().putInt("bubbleSize", v).apply()
+        set(v) = sp.edit {putInt("bubbleSize", v)}
 
     var bubbleColor: Int
         get() = sp.getInt("bubbleColor", Ui.PERIWINKLE).let { if (it == Ui.COBALT) Ui.PERIWINKLE else it } // 0.1.0 default
-        set(v) = sp.edit().putInt("bubbleColor", v).apply()
+        set(v) = sp.edit {putInt("bubbleColor", v)}
 
     /** 30..100 (%) while idle. It's always fully visible while listening. */
     var bubbleOpacity: Int
         get() = sp.getInt("bubbleOpacity", 85)
-        set(v) = sp.edit().putInt("bubbleOpacity", v).apply()
+        set(v) = sp.edit {putInt("bubbleOpacity", v)}
 
     var bubbleX: Int
         get() = sp.getInt("bubbleX", -1)
-        set(v) = sp.edit().putInt("bubbleX", v).apply()
+        set(v) = sp.edit {putInt("bubbleX", v)}
 
     var bubbleY: Int
         get() = sp.getInt("bubbleY", -1)
-        set(v) = sp.edit().putInt("bubbleY", v).apply()
+        set(v) = sp.edit {putInt("bubbleY", v)}
 
     /** Hold the keyboard mic to talk (release to send) instead of tap-to-start, tap-to-stop. */
     var holdToTalk: Boolean
         get() = sp.getBoolean("holdToTalk", false)
-        set(v) = sp.edit().putBoolean("holdToTalk", v).apply()
+        set(v) = sp.edit {putBoolean("holdToTalk", v)}
 
     val deviceName: String
         get() {

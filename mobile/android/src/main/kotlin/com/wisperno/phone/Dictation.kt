@@ -1,6 +1,7 @@
 package com.wisperno.phone
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -50,6 +51,8 @@ object Dictation {
     private const val RECONNECT_MS = 15_000L
 
     private val main = Handler(Looper.getMainLooper())
+    // Holds the app context, and the screen's listener only while a dictation is running.
+    @SuppressLint("StaticFieldLeak")
     @Volatile private var current: Job? = null
     @Volatile private var held: Take? = null
 
