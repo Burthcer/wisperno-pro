@@ -15,10 +15,9 @@ import com.wisperno.phone.link.LinkException
 import com.wisperno.phone.link.num
 import com.wisperno.phone.link.str
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.io.IOException
 import java.util.UUID
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit
 
 /**
  * One dictation at a time, shared by the app screen, the keyboard and the bubble.
@@ -26,6 +25,10 @@ import java.util.concurrent.TimeUnit
  * Tap: the mic starts at once and the laptop connection is made in parallel, so you can talk
  * straight away. Audio streams to the laptop while you speak; when you stop, only the last
  * ~100 ms is left to send, then Whisper runs and the text comes back.
+ *
+ * The audio is kept until text arrives. If the laptop drops, it reconnects and sends it all again;
+ * if it still can't, the phone's own recogniser is tried, and failing that the recording is held
+ * for [retry].
  */
 object Dictation {
     interface Listener {
@@ -34,10 +37,25 @@ object Dictation {
         fun onText(text: String)
     }
 
+    /** What was said, in 100 ms chunks. Written by the mic, read (possibly more than once) by the sender. */
+    private class Take(val app: String) {
+        private val chunks = ArrayList<ByteArray>()
+        @Volatile var ended = false
+        @Synchronized fun add(c: ByteArray) { chunks.add(c) }
+        @Synchronized fun chunk(i: Int): ByteArray? = chunks.getOrNull(i)
+        @Synchronized fun pcm(): ByteArray = ByteArrayOutputStream().also { out -> chunks.forEach { out.write(it) } }.toByteArray()
+    }
+
+    /** How long after you stop it keeps trying to get back to a laptop that dropped mid-dictation. */
+    private const val RECONNECT_MS = 15_000L
+
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var current: Job? = null
+    @Volatile private var held: Take? = null
 
     val busy: Boolean get() = current != null
+    /** A recording that never reached the laptop is waiting to be sent again. */
+    val canRetry: Boolean get() = held != null && current == null
 
     /** Starts listening. [app] is the package you're typing into (used for chat/code style). */
     fun start(context: Context, app: String, listener: Listener): Boolean {
@@ -48,14 +66,25 @@ object Dictation {
             listener.onState(MicButton.State.ERROR, "Allow the microphone in the Wisperno app first.")
             return false
         }
-        val pairing = prefs.pairing
-        if (pairing == null && !(prefs.phoneFallback && PhoneFallback.available(ctx))) {
+        if (prefs.pairing == null && !(prefs.phoneFallback && PhoneFallback.available(ctx))) {
             listener.onState(MicButton.State.ERROR, "Pair with your laptop in the Wisperno app first.")
             return false
         }
-        val job = Job(ctx, prefs, app, listener)
+        held = null
+        val job = Job(ctx, prefs, Take(app), listener)
         current = job
-        return job.begin()
+        return job.record()
+    }
+
+    /** Sends the held recording again. */
+    fun retry(context: Context, listener: Listener): Boolean {
+        val take = held ?: return false
+        if (current != null) return false
+        val ctx = context.applicationContext
+        val job = Job(ctx, Prefs(ctx), take, listener)
+        current = job
+        job.resend()
+        return true
     }
 
     fun stop() { current?.finish() }
@@ -64,19 +93,18 @@ object Dictation {
         if (current == null) start(context, app, listener) else stop()
     }
 
-    private class Job(val ctx: Context, val prefs: Prefs, val app: String, val listener: Listener) {
-        private val queue = LinkedBlockingQueue<ByteArray>()
-        private val allAudio = ByteArrayOutputStream()
+    private class Job(val ctx: Context, val prefs: Prefs, val take: Take, val listener: Listener) {
         @Volatile private var stopped = false
         @Volatile private var aborted = false
         @Volatile private var stopAt = 0L
-        private var client: LinkClient? = null
+        @Volatile private var client: LinkClient? = null
         private val recorder = Recorder(
-            onChunk = { synchronized(allAudio) { allAudio.write(it) }; queue.put(it) },
+            onChunk = { take.add(it) },
             onLevel = { l -> main.post { listener.onLevel(l) } },
+            testAudio = if (BuildConfig.DEBUG) File(ctx.filesDir, "test-audio.pcm").takeIf { it.exists() } else null,
         )
 
-        fun begin(): Boolean {
+        fun record(): Boolean {
             try {
                 recorder.start()
             } catch (e: Exception) {
@@ -91,20 +119,27 @@ object Dictation {
             return true
         }
 
+        fun resend() {
+            stopped = true
+            stopAt = SystemClock.elapsedRealtime()
+            ui(MicButton.State.WORKING, "Sending your recording again…")
+            Thread({ run() }, "wisperno-link").start()
+        }
+
         fun finish() {
             if (stopped) return
             stopped = true
             stopAt = SystemClock.elapsedRealtime()
             buzz(12)
             ui(MicButton.State.WORKING, "Writing it up…")
-            Thread { recorder.stop(); queue.put(END) }.start()
+            Thread { recorder.stop(); take.ended = true }.start()
         }
 
         fun abort() {
             aborted = true
             stopped = true
             Thread {
-                recorder.stop(); queue.put(END)
+                recorder.stop(); take.ended = true
                 try { client?.cancel() } catch (_: Exception) {}
                 try { client?.close() } catch (_: Exception) {}
             }.start()
@@ -113,74 +148,102 @@ object Dictation {
         }
 
         private fun run() {
+            if (take.pcm().isNotEmpty() && stopped) take.ended = true
+            var problem: String? = null
             val pairing = prefs.pairing
-            var laptopError: String? = null
             if (pairing != null) {
-                val c = LinkClient(pairing, prefs.deviceName)
-                try {
-                    val welcome = c.connect(prefs.lastHost)
-                    client = c
-                    prefs.lastHost = c.connectedHost
-                    prefs.pairingConfirmed = true
-                    if (!stopped) ui(MicButton.State.LISTENING, "Listening… → ${welcome.str("laptop", pairing.laptopName)}")
-                    c.start(UUID.randomUUID().toString().take(12), prefs.mode, AppStyle.forPackage(app), prefs.keepOnLaptop, app)
-                    while (true) {
-                        val chunk = queue.poll(200, TimeUnit.MILLISECONDS) ?: continue
-                        if (chunk === END) break
-                        c.sendAudio(chunk)
+                var dropped = false // we got through once, so it is worth insisting
+                val id = UUID.randomUUID().toString().take(12)
+                while (!aborted) {
+                    val startedAfterStop = stopped
+                    val c = LinkClient(pairing, prefs.deviceName)
+                    try {
+                        val welcome = c.connect(prefs.lastHost)
+                        client = c
+                        dropped = true
+                        prefs.lastHost = c.connectedHost
+                        prefs.pairingConfirmed = true
+                        if (!stopped) ui(MicButton.State.LISTENING, "Listening… → ${welcome.str("laptop", pairing.laptopName)}")
+                        c.start(id, prefs.mode, AppStyle.forPackage(take.app), prefs.keepOnLaptop, take.app)
+                        var sent = 0
+                        while (!aborted) {
+                            val ended = take.ended // read first: nothing is added after it is set
+                            val chunk = take.chunk(sent)
+                            if (chunk != null) { c.sendAudio(chunk); sent++ }
+                            else if (ended) break
+                            else Thread.sleep(20)
+                        }
+                        if (aborted) return
+                        val res = c.end { st ->
+                            if (st.str("engine") == "loading") ui(MicButton.State.WORKING, "Laptop is waking up its speech engine…")
+                        }
+                        val ms = SystemClock.elapsedRealtime() - stopAt
+                        prefs.lastLatencyMs = ms
+                        Laptop.set(Laptop.Status.READY)
+                        deliver(res.str("text").trim(), ms, "laptop", res.num("seconds"))
+                        return
+                    } catch (e: LinkException) {
+                        problem = e.message // the laptop answered and said no: asking again won't help
+                        Laptop.set(Laptop.Status.REFUSED, e.message ?: "")
+                        break
+                    } catch (e: IOException) {
+                        problem = "Couldn't reach ${pairing.laptopName}. Is it on, with Tailscale and Phone Link running?"
+                        Laptop.set(Laptop.Status.OFFLINE)
+                    } catch (e: Exception) {
+                        problem = e.message ?: "Something went wrong talking to the laptop."
+                        break
+                    } finally {
+                        c.close()
+                        client = null
                     }
                     if (aborted) return
-                    val res = c.end { st ->
-                        if (st.str("engine") == "loading") ui(MicButton.State.WORKING, "Laptop is waking up its speech engine…")
+                    if (stopped) {
+                        // Never got through, and this try began after you stopped: the laptop is off.
+                        if (!dropped && startedAfterStop) break
+                        if (dropped && SystemClock.elapsedRealtime() - stopAt > RECONNECT_MS) break
+                        ui(MicButton.State.WORKING, if (dropped) "Laptop dropped. Holding your words, reconnecting…" else "Looking for your laptop…")
+                    } else {
+                        ui(MicButton.State.LISTENING, if (dropped) "Listening… (laptop dropped, reconnecting)" else "Listening… (looking for your laptop)")
                     }
-                    c.close()
-                    val ms = SystemClock.elapsedRealtime() - stopAt
-                    prefs.lastLatencyMs = ms
-                    deliver(res.str("text").trim(), ms, "laptop", res.num("seconds"))
-                    return
-                } catch (e: LinkException) {
-                    laptopError = e.message
-                } catch (e: IOException) {
-                    laptopError = "Couldn't reach ${pairing.laptopName}. Is it on, with Tailscale and Phone Link running?"
-                } catch (e: Exception) {
-                    laptopError = e.message ?: "Something went wrong talking to the laptop."
+                    Thread.sleep(700)
                 }
-                try { c.close() } catch (_: Exception) {}
-                client = null
             }
             if (aborted) return
             // Laptop not available: keep recording until you stop, then try the phone's own recogniser.
             if (prefs.phoneFallback && PhoneFallback.available(ctx)) {
                 if (!stopped) ui(MicButton.State.LISTENING, "Listening… (laptop offline, using this phone)")
-                while (true) {
-                    val chunk = queue.take()
-                    if (chunk === END) break
-                }
+                while (!take.ended) Thread.sleep(50)
                 if (aborted) return
-                val pcm = synchronized(allAudio) { allAudio.toByteArray() }
+                val pcm = take.pcm()
                 ui(MicButton.State.WORKING, "Writing it up on this phone…")
                 PhoneFallback.transcribe(ctx, pcm) { text ->
-                    if (text.isNullOrBlank()) {
-                        done()
-                        ui(MicButton.State.ERROR, laptopError ?: "Didn't catch that.")
-                    } else {
-                        deliver(text, SystemClock.elapsedRealtime() - stopAt, "phone", pcm.size / 32000.0)
-                    }
+                    if (text.isNullOrBlank()) fail(problem ?: "Didn't catch that.")
+                    else deliver(text, SystemClock.elapsedRealtime() - stopAt, "phone", pcm.size / 32000.0)
                 }
             } else {
                 recorder.stop()
-                done()
-                ui(MicButton.State.ERROR, laptopError ?: "Couldn't reach the laptop.")
+                take.ended = true
+                fail(problem ?: "Couldn't reach the laptop.")
             }
         }
 
+        /** No text came out: hold the recording so [retry] can send it later. */
+        private fun fail(why: String) {
+            val keep = take.pcm().size > 16000 // more than half a second
+            if (keep) held = take
+            done()
+            buzz(60)
+            ui(MicButton.State.ERROR, if (keep) "$why Your words are saved: tap Retry." else why)
+        }
+
         private fun deliver(text: String, ms: Long, where: String, seconds: Double) {
+            held = null
             done()
             if (text.isEmpty()) {
                 ui(MicButton.State.IDLE, if (seconds < 0.4) "That was too short to catch." else "Didn't hear any words.")
                 return
             }
-            if (prefs.saveHistory) History(ctx).add(History.Item(System.currentTimeMillis(), text, app, ms, where))
+            if (prefs.saveHistory) History(ctx).add(History.Item(System.currentTimeMillis(), text, take.app, ms, where))
             main.post {
                 listener.onText(text)
                 val note = if (where == "phone") " (on this phone)" else ""
@@ -190,7 +253,9 @@ object Dictation {
 
         private fun done() { if (current === this) current = null }
 
-        private fun ui(state: MicButton.State, message: String) = main.post { listener.onState(state, message) }
+        private fun ui(state: MicButton.State, message: String) {
+            main.post { if (!aborted || state == MicButton.State.IDLE) listener.onState(state, message) }
+        }
 
         private fun buzz(ms: Long) {
             if (!prefs.haptics) return
@@ -202,6 +267,4 @@ object Dictation {
             } catch (_: Exception) {}
         }
     }
-
-    private val END = ByteArray(0)
 }

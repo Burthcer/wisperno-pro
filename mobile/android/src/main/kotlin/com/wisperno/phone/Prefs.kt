@@ -102,7 +102,7 @@ class Prefs(context: Context) {
         set(v) = sp.edit().putInt("bubbleSize", v).apply()
 
     var bubbleColor: Int
-        get() = sp.getInt("bubbleColor", Ui.COBALT)
+        get() = sp.getInt("bubbleColor", Ui.PERIWINKLE).let { if (it == Ui.COBALT) Ui.PERIWINKLE else it } // 0.1.0 default
         set(v) = sp.edit().putInt("bubbleColor", v).apply()
 
     /** 30..100 (%) while idle. It's always fully visible while listening. */
@@ -146,7 +146,6 @@ class Prefs(context: Context) {
     }
 
     private fun wrap(plain: ByteArray): String {
-        if (screenshotMode) return "plain." + LinkCrypto.b64e(plain)
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.ENCRYPT_MODE, keystoreKey())
         return LinkCrypto.b64e(c.iv) + "." + LinkCrypto.b64e(c.doFinal(plain))
@@ -154,7 +153,6 @@ class Prefs(context: Context) {
 
     private fun unwrap(text: String): ByteArray {
         val (iv, ct) = text.split(".")
-        if (screenshotMode && iv == "plain") return LinkCrypto.b64d(ct)
         val c = Cipher.getInstance("AES/GCM/NoPadding")
         c.init(Cipher.DECRYPT_MODE, keystoreKey(), GCMParameterSpec(128, LinkCrypto.b64d(iv)))
         return c.doFinal(LinkCrypto.b64d(ct))
@@ -162,8 +160,5 @@ class Prefs(context: Context) {
 
     companion object {
         private const val ALIAS = "wisperno-pairing-wrap"
-
-        /** Only the screenshot renderer (Robolectric, which has no hardware keystore) sets this. */
-        @JvmStatic var screenshotMode = false
     }
 }
