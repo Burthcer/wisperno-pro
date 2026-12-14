@@ -48,7 +48,7 @@ class Settings:
     unload_after_minutes: int = 0
     # "auto": AI polish only when the graphics card has room for it next to the PC app. "never": rules only.
     ai_polish: str = "auto"
-    # Answer on this machine's own address too (127.0.0.1), for testing. Never the whole local network.
+    # TEST ONLY, set by --test-local and never read from settings.json: answer on 127.0.0.1 too.
     allow_loopback: bool = False
 
     @classmethod
@@ -60,7 +60,7 @@ class Settings:
             return s
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
-            known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__}
+            known = {k: v for k, v in data.items() if k in cls.__dataclass_fields__ and k != "allow_loopback"}
             return cls(**known)
         except Exception:
             return cls()

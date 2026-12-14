@@ -5,7 +5,8 @@ Wisperno Phone Link - lets the Wisperno Android app dictate through this laptop.
     python phone_link.py --pair     pair another phone
     python phone_link.py --devices  list paired phones
     python phone_link.py --forget ID
-    python phone_link.py --test-local   also answer on 127.0.0.1 (testing only)
+    python phone_link.py --test-local   TEST ONLY: also answer on 127.0.0.1, so an Android emulator
+                                        on this laptop can reach it at 10.0.2.2. Off unless you type it.
 
 Double-clicking "Start Phone Link.bat" does the first one for you.
 """
@@ -50,6 +51,8 @@ async def run(pair: bool, test_local: bool) -> None:
     settings = Settings.load()
     if test_local:
         settings.allow_loopback = True
+        print("\n  *** TEST MODE (--test-local): also answering on 127.0.0.1 / emulator 10.0.2.2. "
+              "Don't use this for everyday dictation. ***")
     store = DeviceStore()
     print(f"\n  {BANNER}\n  {'-' * len(BANNER)}")
 
@@ -59,6 +62,8 @@ async def run(pair: bool, test_local: bool) -> None:
         await asyncio.sleep(10)
         host = tailscale_ipv4()
     hosts = [host] + (["127.0.0.1"] if settings.allow_loopback else [])
+    # What a new pairing code tells the phone to try. An emulator sees this laptop as 10.0.2.2.
+    pair_hosts = ["10.0.2.2"] if test_local else None
 
     engine = DictationEngine(ai_polish=settings.ai_polish)
     server = PhoneLinkServer(engine, store=store, settings=settings, history_writer=phone_history.add)
@@ -66,7 +71,7 @@ async def run(pair: bool, test_local: bool) -> None:
         bound = await server.start(hosts)
     except OSError as e:
         if pair:  # Phone Link is already running in another window: it will accept the new phone too
-            await asyncio.get_running_loop().run_in_executor(None, run_pairing)
+            await asyncio.get_running_loop().run_in_executor(None, lambda: run_pairing(hosts=pair_hosts))
             return
         print(f"\n  Couldn't start on {host}:{settings.port} ({e}). Is Phone Link already open in another window?\n")
         return
@@ -75,7 +80,7 @@ async def run(pair: bool, test_local: bool) -> None:
     paired = [d for d in store.all() if d.paired]
     print(f"  Paired phones: {len(paired)}. Keep this window open while you dictate from your phone.\n")
     if pair or not paired:
-        threading.Thread(target=run_pairing, daemon=True).start()
+        threading.Thread(target=run_pairing, kwargs={"hosts": pair_hosts}, daemon=True).start()
     while True:
         await asyncio.sleep(3600)
 
@@ -87,7 +92,8 @@ def main() -> None:
     p.add_argument("--pair", action="store_true", help="pair another phone")
     p.add_argument("--devices", action="store_true", help="list paired phones")
     p.add_argument("--forget", metavar="ID", help="unpair a phone")
-    p.add_argument("--test-local", action="store_true", help="also answer on 127.0.0.1 (testing)")
+    p.add_argument("--test-local", action="store_true",
+                   help="TEST ONLY: also answer on 127.0.0.1 / emulator 10.0.2.2")
     args = p.parse_args()
     store = DeviceStore()
     if args.devices:
