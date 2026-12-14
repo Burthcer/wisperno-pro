@@ -16,6 +16,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
+if (HERE.parent / ".deps").is_dir():  # where the .bat puts Phone Link's extra packages
+    sys.path.insert(0, str(HERE.parent / ".deps"))
 sys.path.insert(0, str(HERE))
 _tmp_home = tempfile.mkdtemp(prefix="phonelink-test-")
 os.environ["WISPERNO_PHONE_LINK_HOME"] = _tmp_home

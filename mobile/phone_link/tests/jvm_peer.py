@@ -14,6 +14,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
+if (HERE.parent / ".deps").is_dir():  # where the .bat puts Phone Link's extra packages
+    sys.path.insert(0, str(HERE.parent / ".deps"))
 os.environ["WISPERNO_PHONE_LINK_HOME"] = tempfile.mkdtemp(prefix="phonelink-jvm-")
 
 from dictation_engine import DictationEngine, ReadOnlyPcData  # noqa: E402
