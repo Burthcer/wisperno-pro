@@ -10,9 +10,10 @@ Phone (Wisperno app)  ──Tailscale + AES-256-GCM──►  Laptop (Phone Link
 | Folder | What |
 |---|---|
 | `SETUP.md` | Step-by-step setup for a non-programmer. Start here. |
-| `phone_link/` | The laptop companion. Reuses `src/` (transcriber, clean-up rules, AI polish, your dictionary and snippets, read-only). Doesn't change the PC app. |
-| `android/` | The phone app (Kotlin, Android 8+, built for Android 15). See `android/BUILDING.md`. |
-| `pc_provision/` | Ready-but-unwired code and a design for an optional "Phone" filter in the PC app's History. |
+| `phone_link/` | The laptop companion. Reuses `src/` (transcriber, clean-up rules, AI polish, your dictionary and snippets, read-only). |
+| `android/` | The phone app (Kotlin, Android 8+, targets Android 15). `android/BUILDING.md` builds it, `android/EMULATOR.md` tests it. |
+| `pc_provision/` | How phone dictations show in the PC app's History (off by default), and the reader's tests. |
+| `screenshots/` | Every screen, from an Android 15 emulator. |
 
 ## Security in one paragraph
 
@@ -25,17 +26,27 @@ key is wrapped by the Android hardware keystore. Dictation text is never written
 
 ## Speed
 
-Audio streams to the laptop while you talk, and the connection is made the moment you tap, so
-after you stop only the last ~0.1 s of audio and Whisper's own work remain. Expect the text about
-**1 to 2.5 seconds after you stop** for a sentence or two (Whisper large-v3-turbo on the RTX 4070 is
-well under a second for ~10 s of speech; the rest is the mobile-hotspot round trip). AI polish adds
-roughly 1 to 3 s.
+Measured on an RTX 4070 Laptop (Whisper large-v3-turbo), from the last audio sent to the text coming back,
+over the laptop's Tailscale address. Spoken by Windows text-to-speech, 3 to 19 s clips, median of 3-4 runs.
+
+| | 3 s | 4 s | 19 s |
+|---|---|---|---|
+| Clean | 0.6 s | 0.6 s | 0.8 s |
+| Raw | 0.5 s | 0.5 s | 0.7 s |
+| AI polish (PC app closed) | 0.7 s (first one 1.9 s) | 0.8 s | 2.0 s |
+| PC app running (AI polish falls back to Clean) | - | 0.5 s | 0.7-0.8 s |
+
+A real phone adds its network round trip: a ping from this laptop to the phone took 10-110 ms.
 
 ## Tests
 
 ```
-python -m unittest discover -s mobile/phone_link/tests      # laptop side (16)
-python -m unittest discover -s mobile/pc_provision/tests    # PC provision (3)
-cd mobile/android && gradle test -Ppython=<python with phone_link deps>   # phone protocol vs real laptop server (7)
-cd mobile/android && gradle shots                           # renders the screens to PNGs (Robolectric)
+python -m unittest discover -s mobile/phone_link/tests      # laptop side (16; one needs a real model and is skipped)
+python -m unittest discover -s mobile/pc_provision/tests    # phone-dictation reader (3)
+python tests/run_all.py                                     # the PC app, including the History view
+cd mobile/android && gradlew testDebugUnitTest              # phone protocol vs the real laptop server (7)
+cd mobile/android && gradlew connectedDebugAndroidTest      # 7 end-to-end tests on an emulator (EMULATOR.md)
 ```
+
+The Python tests use Phone Link's extra packages from `phone_link/.deps`, which
+`Start Phone Link.bat` installs.
