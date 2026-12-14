@@ -50,8 +50,9 @@ android {
         }
     }
     lint {
-        warningsAsErrors = false
         abortOnError = true
+        // English-only app with text set in code, and versions pinned to what builds against API 35.
+        disable += setOf("SetTextI18n", "OldTargetApi", "GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
     }
 }
 

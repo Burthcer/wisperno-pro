@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.view.View
+import androidx.core.graphics.withTranslation
 import kotlin.math.max
 import kotlin.math.sin
 
@@ -78,15 +79,14 @@ class PillView(context: Context) : View(context) {
         }
         canvas.drawRoundRect(rect, r, r, line)
 
-        canvas.save()
-        canvas.translate(margin, margin)
-        when (mode) {
-            Mode.IDLE, Mode.ERROR -> idle(canvas, w, h)
-            Mode.LISTENING -> listening(canvas, w, h)
-            Mode.WORKING -> dots(canvas, w, h)
-            Mode.SUCCESS -> button(canvas, w / 2, h / 2, h * 0.34f, Ui.LIME, check = true)
+        canvas.withTranslation(margin, margin) {
+            when (mode) {
+                Mode.IDLE, Mode.ERROR -> idle(this, w, h)
+                Mode.LISTENING -> listening(this, w, h)
+                Mode.WORKING -> dots(this, w, h)
+                Mode.SUCCESS -> button(this, w / 2, h / 2, h * 0.34f, Ui.LIME, check = true)
+            }
         }
-        canvas.restore()
     }
 
     private fun idle(canvas: Canvas, w: Float, h: Float) {

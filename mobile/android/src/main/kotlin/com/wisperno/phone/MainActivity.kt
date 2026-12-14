@@ -8,7 +8,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -22,6 +21,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.net.toUri
 
 /** Home screen: laptop status, try-it mic, setup checklist, settings, bubble look, history. */
 class MainActivity : Activity(), Dictation.Listener {
@@ -166,12 +166,12 @@ class MainActivity : Activity(), Dictation.Listener {
         val overlayOk = Settings.canDrawOverlays(this)
         card.addView(step("Floating bubble", if (overlayOk) "Allowed to float over other apps" else "Needs “Display over other apps”",
             overlayOk, if (overlayOk) null else "Allow") {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
         })
         card.addView(Ui.switchRow(this, "Show the bubble", "A mic that floats over every app", prefs.bubbleOn && overlayOk) { on ->
             if (on && !Settings.canDrawOverlays(this)) {
                 Toast.makeText(this, "Allow “Display over other apps” first", Toast.LENGTH_LONG).show()
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
+                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
                 return@switchRow
             }
             prefs.bubbleOn = on
