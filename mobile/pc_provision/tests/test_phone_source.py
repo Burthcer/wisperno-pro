@@ -1,4 +1,4 @@
-"""Tests for the PC-app provision (phone_source). Run: python -m unittest discover -s mobile/pc_provision/tests"""
+"""Tests for the PC app's phone-dictation reader (src/phone_source.py). Run: python -m unittest discover -s mobile/pc_provision/tests"""
 
 import sys
 import tempfile
@@ -7,11 +7,12 @@ import unittest
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
+sys.path.insert(0, str(HERE.parent.parent.parent))  # the repo root, for src/
 sys.path.insert(0, str(HERE.parent.parent / "phone_link"))
+sys.path.insert(1, str(HERE.parent.parent / "phone_link" / ".deps"))  # Phone Link's own packages
 
 import phone_history  # noqa: E402
-import phone_source  # noqa: E402
+from src import phone_source  # noqa: E402
 
 
 class PhoneSourceTest(unittest.TestCase):
