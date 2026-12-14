@@ -1,0 +1,12 @@
+# Used only when there is no Wisperno Pro .venv to reuse: just what Phone Link needs, no PyTorch.
+faster-whisper>=1.0.0
+numpy>=1.26.0,<2.1.0
+pyyaml>=6.0.1
+pydantic>=2.0.0
+loguru>=0.7.2
+psutil>=5.9.0
+nvidia-ml-py>=12.0.0
+nvidia-cublas-cu12
+nvidia-cuda-runtime-cu12
+cryptography>=42.0.0
+qrcode>=7.4
