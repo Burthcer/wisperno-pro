@@ -1,0 +1,4 @@
+# Phone Link needs only these on top of what Wisperno Pro already installs.
+# (Start Phone Link.bat installs them into Wisperno Pro's own .venv, or a small venv of its own.)
+cryptography>=42.0.0
+qrcode>=7.4
