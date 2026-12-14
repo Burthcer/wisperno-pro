@@ -341,7 +341,7 @@ class BubbleService : Service(), Dictation.Listener {
             MicButton.State.IDLE -> {
                 if (message.startsWith("Done")) {
                     show(PillView.Mode.SUCCESS)
-                    say("")
+                    if (message.contains("AI polish")) say(message, 4000) else say("")
                     handler.postDelayed(backToIdle, 900)
                 } else {
                     show(PillView.Mode.IDLE)

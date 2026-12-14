@@ -183,7 +183,9 @@ object Dictation {
                         val ms = SystemClock.elapsedRealtime() - stopAt
                         prefs.lastLatencyMs = ms
                         Laptop.set(Laptop.Status.READY)
-                        deliver(res.str("text").trim(), ms, "laptop", res.num("seconds"))
+                        // Asked for AI polish but got the plain rules: the laptop's graphics card had no room.
+                        val note = if (prefs.mode == "polish" && res.str("cleanup") == "rules") " · no room for AI polish, used Clean" else ""
+                        deliver(res.str("text").trim(), ms, "laptop", res.num("seconds"), note)
                         return
                     } catch (e: LinkException) {
                         problem = e.message // the laptop answered and said no: asking again won't help
@@ -239,7 +241,7 @@ object Dictation {
             ui(MicButton.State.ERROR, if (keep) "$why Your words are saved: tap Retry." else why)
         }
 
-        private fun deliver(text: String, ms: Long, where: String, seconds: Double) {
+        private fun deliver(text: String, ms: Long, where: String, seconds: Double, extra: String = "") {
             held = null
             done()
             if (text.isEmpty()) {
@@ -249,7 +251,7 @@ object Dictation {
             if (prefs.saveHistory) History(ctx).add(History.Item(System.currentTimeMillis(), text, take.app, ms, where))
             main.post {
                 listener.onText(text)
-                val note = if (where == "phone") " (on this phone)" else ""
+                val note = if (where == "phone") " (on this phone)" else extra
                 listener.onState(MicButton.State.IDLE, "Done in ${"%.1f".format(ms / 1000.0)} s$note")
             }
         }
