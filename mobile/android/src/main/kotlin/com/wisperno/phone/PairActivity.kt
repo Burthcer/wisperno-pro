@@ -1,35 +1,29 @@
 package com.wisperno.phone
 
 import android.Manifest
-import android.app.Activity
 import android.app.AlertDialog
-import android.content.ClipboardManager
 import android.content.Context
+import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.SurfaceTexture
-import android.graphics.ImageFormat
-import android.hardware.camera2.CameraCaptureSession
-import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraDevice
-import android.hardware.camera2.CameraManager
-import android.hardware.camera2.CaptureRequest
-import android.media.ImageReader
 import android.os.Bundle
-import android.os.Handler
-import android.os.HandlerThread
 import android.view.Gravity
-import android.view.Surface
-import android.view.TextureView
 import android.view.View
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.activity.ComponentActivity
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.core.content.ContextCompat
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
@@ -41,21 +35,18 @@ import com.wisperno.phone.link.LinkException
 import com.wisperno.phone.link.PairingInfo
 import com.wisperno.phone.link.str
 import java.io.IOException
+import java.util.concurrent.Executors
 
 /**
  * Scans the pairing QR code that "Pair a New Phone" shows on the laptop (or takes the pasted code),
  * saves it, and connects once to finish pairing.
  */
-class PairActivity : Activity() {
-    private lateinit var texture: TextureView
+class PairActivity : ComponentActivity() {
+    private lateinit var preview: PreviewView
     private lateinit var hint: TextView
-    private var camThread: HandlerThread? = null
-    private var camHandler: Handler? = null
-    private var camera: CameraDevice? = null
-    private var session: CameraCaptureSession? = null
-    private var reader: ImageReader? = null
-    @Volatile private var decoding = false
+    private val frames = Executors.newSingleThreadExecutor()
     @Volatile private var found = false
+    private var cameraOn = false
     private val qr = MultiFormatReader().apply {
         setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to listOf(BarcodeFormat.QR_CODE), DecodeHintType.TRY_HARDER to true))
     }
@@ -65,8 +56,8 @@ class PairActivity : Activity() {
         val c = this
         val d = { v: Int -> Ui.dp(c, v) }
         val root = FrameLayout(c).apply { setBackgroundColor(Color.BLACK) }
-        texture = TextureView(c)
-        root.addView(texture, FrameLayout.LayoutParams(-1, -1))
+        preview = PreviewView(c)
+        root.addView(preview, FrameLayout.LayoutParams(-1, -1))
         root.addView(ScanFrame(c), FrameLayout.LayoutParams(-1, -1))
 
         val top = Ui.vertical(c).apply { setPadding(d(24), d(48), d(24), 0) }
@@ -83,132 +74,70 @@ class PairActivity : Activity() {
         window.statusBarColor = Color.BLACK
     }
 
-    override fun onResume() {
-        super.onResume()
-        if (found) return
-        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCameraWhenReady()
+    override fun onStart() {
+        super.onStart()
+        if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
         else requestPermissions(arrayOf(Manifest.permission.CAMERA), 1)
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startCameraWhenReady()
+    @Deprecated("Deprecated in Java")
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        @Suppress("DEPRECATION")
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) startCamera()
         else hint.text = "No camera permission. Use “Paste code instead”: on the laptop, open “Camera not working?” and copy the code to your phone."
     }
 
-    override fun onPause() {
-        stopCamera()
-        super.onPause()
+    override fun onDestroy() {
+        frames.shutdown()
+        super.onDestroy()
     }
 
     // --- camera ----------------------------------------------------------------------------------------------
 
-    private fun startCameraWhenReady() {
-        if (texture.isAvailable) openCamera()
-        else texture.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-            override fun onSurfaceTextureAvailable(s: SurfaceTexture, w: Int, h: Int) = openCamera()
-            override fun onSurfaceTextureSizeChanged(s: SurfaceTexture, w: Int, h: Int) {}
-            override fun onSurfaceTextureDestroyed(s: SurfaceTexture) = true
-            override fun onSurfaceTextureUpdated(s: SurfaceTexture) {}
-        }
-    }
-
-    @Suppress("MissingPermission")
-    private fun openCamera() {
-        if (camera != null) return
-        val mgr = getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        val id = mgr.cameraIdList.firstOrNull {
-            mgr.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK
-        } ?: mgr.cameraIdList.firstOrNull()
-        if (id == null) { hint.text = "No camera found. Use “Paste code instead”."; return }
-        val t = HandlerThread("pair-camera").apply { start() }
-        camThread = t
-        camHandler = Handler(t.looper)
-        val w = 1280; val h = 720
-        reader = ImageReader.newInstance(w, h, ImageFormat.YUV_420_888, 2).apply {
-            setOnImageAvailableListener({ r -> onFrame(r) }, camHandler)
-        }
-        fitPreview(w, h)
-        try {
-            mgr.openCamera(id, object : CameraDevice.StateCallback() {
-                override fun onOpened(dev: CameraDevice) {
-                    camera = dev
-                    val st = texture.surfaceTexture ?: return
-                    st.setDefaultBufferSize(w, h)
-                    val preview = Surface(st)
-                    val targets = listOf(preview, reader!!.surface)
-                    @Suppress("DEPRECATION")
-                    dev.createCaptureSession(targets, object : CameraCaptureSession.StateCallback() {
-                        override fun onConfigured(s: CameraCaptureSession) {
-                            session = s
-                            val req = dev.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
-                                targets.forEach { addTarget(it) }
-                                set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
-                            }
-                            try { s.setRepeatingRequest(req.build(), null, camHandler) } catch (_: Exception) {}
-                        }
-                        override fun onConfigureFailed(s: CameraCaptureSession) {
-                            runOnUiThread { hint.text = "The camera didn't start. Use “Paste code instead”." }
-                        }
-                    }, camHandler)
-                }
-                override fun onDisconnected(dev: CameraDevice) { dev.close(); camera = null }
-                override fun onError(dev: CameraDevice, error: Int) {
-                    dev.close(); camera = null
-                    runOnUiThread { hint.text = "The camera is busy. Close other camera apps or use “Paste code instead”." }
-                }
-            }, camHandler)
-        } catch (e: Exception) {
-            hint.text = "The camera didn't start. Use “Paste code instead”."
-        }
-    }
-
-    /** Centre-crop the landscape camera feed into the portrait screen without stretching. */
-    private fun fitPreview(bufW: Int, bufH: Int) {
-        texture.post {
-            val vw = texture.width.toFloat(); val vh = texture.height.toFloat()
-            if (vw == 0f || vh == 0f) return@post
-            val content = bufH.toFloat() / bufW // portrait aspect of the rotated feed
-            val view = vw / vh
-            val m = Matrix()
-            if (view > content) m.setScale(1f, view / content, vw / 2, vh / 2) else m.setScale(content / view, 1f, vw / 2, vh / 2)
-            texture.setTransform(m)
-        }
-    }
-
-    private fun onFrame(r: ImageReader) {
-        val img = try { r.acquireLatestImage() } catch (e: Exception) { null } ?: return
-        if (decoding || found) { img.close(); return }
-        decoding = true
-        try {
-            val plane = img.planes[0]
-            val w = img.width; val h = img.height
-            val buf = plane.buffer
-            val rowStride = plane.rowStride
-            val data = ByteArray(w * h)
-            if (rowStride == w) buf.get(data, 0, minOf(data.size, buf.remaining()))
-            else for (row in 0 until h) { buf.position(row * rowStride); buf.get(data, row * w, w) }
-            img.close()
-            val result = try {
-                qr.decodeWithState(BinaryBitmap(HybridBinarizer(PlanarYUVLuminanceSource(data, w, h, 0, 0, w, h, false))))
-            } catch (e: Exception) { null } finally { qr.reset() }
-            val text = result?.text
-            if (text != null && text.startsWith(PairingInfo.PREFIX)) {
-                found = true
-                runOnUiThread { usePayload(text) }
+    /** CameraX picks sizes the camera supports and stops/restarts it with the screen. */
+    private fun startCamera() {
+        if (cameraOn) return
+        val provider = ProcessCameraProvider.getInstance(this)
+        provider.addListener({
+            try {
+                val cameras = provider.get()
+                val view = Preview.Builder().build().also { it.surfaceProvider = preview.surfaceProvider }
+                val analysis = ImageAnalysis.Builder()
+                    .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+                    .also { it.setAnalyzer(frames, ::onFrame) }
+                val lens = if (cameras.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) CameraSelector.DEFAULT_BACK_CAMERA
+                else CameraSelector.DEFAULT_FRONT_CAMERA
+                cameras.unbindAll()
+                cameras.bindToLifecycle(this, lens, view, analysis)
+                cameraOn = true
+            } catch (e: Exception) {
+                hint.text = "The camera didn't start. Use “Paste code instead”."
             }
-        } catch (e: Exception) {
-            try { img.close() } catch (_: Exception) {}
-        } finally {
-            decoding = false
-        }
+        }, ContextCompat.getMainExecutor(this))
     }
 
     private fun stopCamera() {
-        try { session?.close() } catch (_: Exception) {}
-        try { camera?.close() } catch (_: Exception) {}
-        try { reader?.close() } catch (_: Exception) {}
-        session = null; camera = null; reader = null
-        camThread?.quitSafely(); camThread = null; camHandler = null
+        try { ProcessCameraProvider.getInstance(this).get().unbindAll() } catch (_: Exception) {}
+        cameraOn = false
+    }
+
+    private fun onFrame(img: ImageProxy) = img.use {
+        if (found) return
+        val plane = img.planes[0] // brightness only: all a QR code needs
+        val w = img.width; val h = img.height
+        val buf = plane.buffer
+        val stride = plane.rowStride
+        val data = ByteArray(w * h)
+        if (stride == w) buf.get(data, 0, minOf(data.size, buf.remaining()))
+        else for (row in 0 until h) { buf.position(row * stride); buf.get(data, row * w, w) }
+        val text = try {
+            qr.decodeWithState(BinaryBitmap(HybridBinarizer(PlanarYUVLuminanceSource(data, w, h, 0, 0, w, h, false)))).text
+        } catch (e: Exception) { null } finally { qr.reset() }
+        if (text != null && text.startsWith(PairingInfo.PREFIX)) {
+            found = true
+            runOnUiThread { usePayload(text) }
+        }
     }
 
     // --- pairing ---------------------------------------------------------------------------------------------
@@ -255,7 +184,7 @@ class PairActivity : Activity() {
                 done = true
             } catch (e: LinkException) {
                 prefs.pairing = null
-                runOnUiThread { hint.text = "${e.message}\nMake a new code on the laptop (it lasts 10 minutes) and scan again."; found = false; startCameraWhenReady() }
+                runOnUiThread { hint.text = "${e.message}\nMake a new code on the laptop (it lasts 10 minutes) and scan again."; found = false; startCamera() }
                 return@Thread
             } catch (e: IOException) {
                 runOnUiThread {
