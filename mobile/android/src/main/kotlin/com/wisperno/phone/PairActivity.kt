@@ -152,7 +152,7 @@ class PairActivity : ComponentActivity() {
             minLines = 3
         }
         val wrap = FrameLayout(this).apply { setPadding(Ui.dp(this@PairActivity, 20), Ui.dp(this@PairActivity, 8), Ui.dp(this@PairActivity, 20), 0); addView(box) }
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        AlertDialog.Builder(this, R.style.DialogTheme)
             .setTitle("Paste the pairing code")
             .setMessage("On the laptop's pairing page, open “Camera not working?” and copy the code.")
             .setView(wrap)

@@ -2,12 +2,14 @@ package com.wisperno.phone
 
 import android.accessibilityservice.AccessibilityService
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PersistableBundle
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -38,10 +40,32 @@ class WisperA11yService : AccessibilityService() {
         if (start < 0 || end < 0 || start > existing.length || end > existing.length) { start = existing.length; end = start }
         val piece = if (smartSpacing) Spacing.join(existing.substring(0, minOf(start, end)), text) else text
 
-        // 1) paste: keeps the app's own undo, formatting and cursor handling
+        val from = minOf(start, end); val to = maxOf(start, end)
+
+        /** Writes the whole box, with ours spliced in at the cursor. */
+        fun write(): Boolean {
+            val merged = existing.substring(0, from) + piece + existing.substring(to)
+            val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, merged) }
+            if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false
+            val sel = Bundle().apply {
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, from + piece.length)
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, from + piece.length)
+            }
+            node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, sel)
+            return true
+        }
+
+        // An empty box has no formatting to lose, and this leaves your clipboard alone (no "copied" pop-up).
+        if (existing.isEmpty() && write()) return true
+
+        // Otherwise paste: it keeps the app's own undo, formatting and cursor handling.
         val clip = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         val saved = try { clip.primaryClip } catch (e: Exception) { null }
-        clip.setPrimaryClip(ClipData.newPlainText("Wisperno", piece))
+        val mine = ClipData.newPlainText("Wisperno", piece)
+        if (Build.VERSION.SDK_INT >= 33) mine.description.extras = PersistableBundle().apply {
+            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) // no preview of your words on screen
+        }
+        clip.setPrimaryClip(mine)
         if (node.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
             // give your old clipboard back once the app has taken the paste
             Handler(Looper.getMainLooper()).postDelayed({
@@ -52,20 +76,7 @@ class WisperA11yService : AccessibilityService() {
             }, 600)
             return true
         }
-        // 2) set the whole text with ours spliced in at the cursor
-        val a = minOf(start, end); val b = maxOf(start, end)
-        val merged = existing.substring(0, a) + piece + existing.substring(b)
-        val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, merged) }
-        if (node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
-            val sel = Bundle().apply {
-                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, a + piece.length)
-                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, a + piece.length)
-            }
-            node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, sel)
-            try { if (saved != null) clip.setPrimaryClip(saved) } catch (_: Exception) {}
-            return true
-        }
-        return false // the text stays on the clipboard so you can paste it yourself
+        return write() // if this fails too, the text stays on the clipboard so you can paste it yourself
     }
 
     companion object {

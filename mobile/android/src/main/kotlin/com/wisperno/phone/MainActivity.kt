@@ -323,7 +323,7 @@ class MainActivity : Activity(), Dictation.Listener {
     }
 
     private fun confirmUnpair() {
-        AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        AlertDialog.Builder(this, R.style.DialogTheme)
             .setTitle("Unpair from ${prefs.pairing?.laptopName}?")
             .setMessage("This phone forgets the laptop's key. To stop the laptop accepting this phone too, run “Start Phone Link --devices” and forget it there.")
             .setPositiveButton("Unpair") { _, _ -> prefs.pairing = null; build() }

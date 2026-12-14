@@ -12,6 +12,14 @@
     <style name="ScanTheme" parent="AppTheme">
         <item name="android:windowBackground">@android:color/black</item>
     </style>
+    <style name="DialogTheme" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorBackgroundFloating">@color/card</item>
+        <item name="android:colorAccent">@color/periwinkle</item>
+        <item name="android:textColorPrimary">@color/paper</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+    </style>
+    <color name="card">#20242A</color>
+    <color name="text_secondary">#B3BAC4</color>
     <color name="ink">#17191D</color>
     <color name="cobalt">#285296</color>
     <color name="periwinkle">#A9C6FF</color>
