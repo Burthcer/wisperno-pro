@@ -1,0 +1,224 @@
+package com.wisperno.phone
+
+import android.Manifest
+import android.app.UiAutomation
+import android.content.Intent
+import android.os.ParcelFileDescriptor
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.rule.GrantPermissionRule
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.Until
+import com.wisperno.phone.link.PairingInfo
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.regex.Pattern
+import kotlin.concurrent.thread
+
+/**
+ * Full dictations on an emulator against a real Phone Link (real Whisper) on this computer.
+ * The spoken words come from assets/speech.pcm, fed in place of the microphone.
+ *
+ * Start Phone Link with --test-local, make a code with tests/emulator_pairing.py and pass it as the
+ * "pairing" instrumentation argument (see EMULATOR.md). Without it these tests are skipped.
+ */
+@RunWith(AndroidJUnit4::class)
+class EndToEndTest {
+    @get:Rule val mic: GrantPermissionRule = GrantPermissionRule.grant(Manifest.permission.RECORD_AUDIO)
+
+    private val instr = InstrumentationRegistry.getInstrumentation()
+    private val app = instr.targetContext
+    private val audioFile = File(app.filesDir, "test-audio.pcm")
+    private lateinit var pairing: PairingInfo
+    private lateinit var prefs: Prefs
+    private lateinit var device: UiDevice
+    private lateinit var shell: UiAutomation
+
+    /** What was said, loosely: enough to prove the whole recording arrived and was understood. */
+    private val spoken = Pattern.compile("(?si).*meeting notes.*friday.*")
+
+    @Before fun setUp() {
+        val code = InstrumentationRegistry.getArguments().getString("pairing")
+        assumeTrue("No pairing code given (see EMULATOR.md)", !code.isNullOrBlank())
+        pairing = PairingInfo.parse(code!!)
+        // Without this flag UiAutomation switches our accessibility service off while testing.
+        Configurator.getInstance().uiAutomationFlags = UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES
+        shell = instr.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES)
+        device = UiDevice.getInstance(instr)
+        prefs = Prefs(app)
+        prefs.pairing = pairing
+        prefs.mode = "clean"
+        prefs.phoneFallback = false
+        prefs.bubbleX = -1
+        prefs.bubbleY = -1
+        History(app).clear()
+        audioFile.writeBytes(instr.context.assets.open("speech.pcm").use { it.readBytes() })
+    }
+
+    @After fun tearDown() {
+        if (!this::prefs.isInitialized) return
+        instr.runOnMainSync { Dictation.cancel() }
+        BubbleService.stop(app)
+        audioFile.delete()
+    }
+
+    private class Heard : Dictation.Listener {
+        val done = CountDownLatch(1)
+        @Volatile var text = ""
+        @Volatile var error = ""
+        val messages = CopyOnWriteArrayList<String>()
+        override fun onState(state: MicButton.State, message: String) {
+            messages.add(message)
+            if (state == MicButton.State.ERROR) { error = message; done.countDown() }
+        }
+        override fun onText(text: String) { this.text = text; done.countDown() }
+        fun await(): Heard { assertTrue("no answer: $messages", done.await(90, TimeUnit.SECONDS)); return this }
+    }
+
+    private fun dictate(speakMs: Long = 4800, during: () -> Unit = {}): Heard {
+        val heard = Heard()
+        instr.runOnMainSync { assertTrue(Dictation.start(app, "com.example.notes", heard)) }
+        during()
+        Thread.sleep(speakMs)
+        instr.runOnMainSync { Dictation.stop() }
+        return heard.await()
+    }
+
+    private fun run(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(shell.executeShellCommand(command)).use { String(it.readBytes()) }
+
+    // --- the protocol and the dictation logic -----------------------------------------------------------------
+
+    @Test fun fullRoundTrip() {
+        val heard = dictate()
+        assertTrue("got: ${heard.text} ${heard.error}", spoken.matcher(heard.text).matches())
+        assertEquals(heard.text, History(app).all().first().text)
+    }
+
+    @Test fun laptopOffHoldsTheRecordingAndRetrySendsIt() {
+        prefs.pairing = pairing.copy(port = 9) // nothing listens there
+        val first = dictate()
+        assertTrue(first.error, first.error.contains("Retry"))
+        assertTrue(Dictation.canRetry)
+
+        prefs.pairing = pairing // the laptop is back
+        val heard = Heard()
+        instr.runOnMainSync { assertTrue(Dictation.retry(app, heard)) }
+        assertTrue(heard.await().text, spoken.matcher(heard.text).matches())
+    }
+
+    @Test fun laptopDroppingMidSentenceLosesNothing() {
+        Proxy(pairing.hosts.first(), pairing.port).use { proxy ->
+            prefs.pairing = pairing.copy(hosts = listOf("127.0.0.1"), port = proxy.port)
+            val heard = dictate(speakMs = 3000) {
+                Thread.sleep(1800)
+                proxy.dropAll()
+            }
+            assertTrue("got: ${heard.text} ${heard.error} ${heard.messages}", spoken.matcher(heard.text).matches())
+            assertTrue("reconnected", proxy.accepted >= 2)
+        }
+    }
+
+    // --- the three places you dictate from --------------------------------------------------------------------
+
+    @Test fun appScreen() {
+        app.startActivity(Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        val mic = device.wait(Until.findObject(By.desc("Try dictation")), 10_000)
+        assertNotNull(mic)
+        mic.click()
+        Thread.sleep(4800)
+        device.findObject(By.desc("Try dictation")).click()
+        assertNotNull("text on screen", device.wait(Until.findObject(By.text(spoken)), 60_000))
+    }
+
+    @Test fun voiceKeyboardTypesIntoATextBox() {
+        val ime = "${app.packageName}/.DictationIme"
+        run("ime enable $ime")
+        run("ime set $ime")
+        try {
+            openTextBox(bubble = false)
+            val mic = device.wait(Until.findObject(By.desc("Dictate")), 10_000)
+                ?: run { device.findObject(By.desc("Test text box")).click(); device.wait(Until.findObject(By.desc("Dictate")), 10_000) }
+            assertNotNull("keyboard is up", mic)
+            mic.click()
+            Thread.sleep(4800)
+            device.findObject(By.desc("Dictate")).click()
+            assertNotNull("text in the box", device.wait(Until.findObject(By.desc("Test text box").text(spoken)), 60_000))
+        } finally {
+            run("ime reset")
+        }
+    }
+
+    @Test fun bubbleTypesThroughAccessibility() {
+        val service = "${app.packageName}/${app.packageName}.WisperA11yService"
+        run("appops set ${app.packageName} SYSTEM_ALERT_WINDOW allow")
+        run("settings put secure enabled_accessibility_services $service")
+        run("settings put secure accessibility_enabled 1")
+        try {
+            val deadline = System.currentTimeMillis() + 15_000
+            while (WisperA11yService.instance == null && System.currentTimeMillis() < deadline) Thread.sleep(200)
+            assertNotNull("accessibility service connected", WisperA11yService.instance)
+            openTextBox(bubble = true)
+            val bubble = device.wait(Until.findObject(By.desc("Wisperno dictate")), 10_000)
+            assertNotNull("bubble is on screen", bubble)
+            bubble.click()
+            Thread.sleep(4800)
+            device.findObject(By.desc("Wisperno dictate")).click()
+            assertNotNull("text in the box", device.wait(Until.findObject(By.desc("Test text box").text(spoken)), 60_000))
+        } finally {
+            run("settings delete secure enabled_accessibility_services")
+        }
+    }
+
+    private fun openTextBox(bubble: Boolean) {
+        app.startActivity(Intent().setClassName(app.packageName, "${app.packageName}.TextBoxActivity")
+            .putExtra("bubble", bubble).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        assertNotNull(device.wait(Until.findObject(By.desc("Test text box")), 10_000))
+    }
+
+    /** A tiny relay, so a test can cut the connection the way a flaky network does. */
+    private class Proxy(private val host: String, private val hostPort: Int) : AutoCloseable {
+        private val server = ServerSocket(0)
+        private val sockets = CopyOnWriteArrayList<Socket>()
+        @Volatile var accepted = 0
+        val port: Int = server.localPort
+
+        init {
+            thread {
+                try {
+                    while (true) {
+                        val a = server.accept()
+                        val b = Socket(host, hostPort)
+                        sockets.add(a); sockets.add(b)
+                        accepted++
+                        pipe(a, b); pipe(b, a)
+                    }
+                } catch (_: Exception) {}
+            }
+        }
+
+        private fun pipe(from: Socket, to: Socket) = thread {
+            try { from.getInputStream().copyTo(to.getOutputStream(), 4096) } catch (_: Exception) {}
+            try { to.close() } catch (_: Exception) {}
+        }
+
+        fun dropAll() = sockets.forEach { try { it.close() } catch (_: Exception) {} }
+
+        override fun close() { try { server.close() } catch (_: Exception) {}; dropAll() }
+    }
+}
