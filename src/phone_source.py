@@ -1,9 +1,9 @@
 """
-Read-only access to phone dictations for the PC app's History (not wired in yet; see DESIGN.md).
+Phone dictations for the PC app's History (Settings -> "Show phone dictations in History", off by default).
 
-Returns rows shaped like the PC app's own history rows, so the History cards can draw them:
-  id, timestamp, raw_transcript, polished_transcript, duration_seconds, entry_type="phone",
-  source_device, target_app, pinned=0, favorite=0, mode_used=""
+Reads the separate database Phone Link writes when the phone's "Keep a copy on the laptop" is on; it never
+touches wisperno.db. Rows are shaped like history rows, with entry_type="phone" and a "phone-<n>" id.
+See mobile/pc_provision/DESIGN.md.
 """
 
 import os
@@ -50,17 +50,19 @@ def list_rows(search: Optional[str] = None, limit: int = 500, path: Optional[Pat
         "duration_seconds": r["duration_seconds"],
         "latency_ms": r["latency_ms"],
         "entry_type": "phone",
+        "word_count": len(r["polished_transcript"].split()),
+        "source": "phone",
         "source_device": r["device_name"],
         "target_app": r["target_app"],
-        "pinned": 0,
-        "favorite": 0,
+        "is_pinned": 0,
+        "is_favorite": 0,
         "mode_used": "",
     } for r in rows]
 
 
 def merge_by_time(pc_rows: List[Dict], phone_rows: List[Dict]) -> List[Dict]:
-    """For the "All" filter when the setting is on: one list, newest first."""
-    return sorted(pc_rows + phone_rows, key=lambda r: str(r.get("timestamp", "")), reverse=True)
+    """For the "All" filter when the setting is on: pinned first (as History does), then newest first."""
+    return sorted(pc_rows + phone_rows, key=lambda r: (r.get("is_pinned") or 0, str(r.get("timestamp", ""))), reverse=True)
 
 
 def delete(row_id: str, path: Optional[Path] = None) -> bool:

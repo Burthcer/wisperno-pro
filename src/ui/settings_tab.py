@@ -653,6 +653,14 @@ class _GeneralSettings(QWidget):
         clear_btn.setObjectName("danger")
         clear_btn.clicked.connect(self._clear_oldest)
         v.addWidget(clear_btn, alignment=Qt.AlignLeft)
+        self.show_phone_cb = QCheckBox("Show phone dictations in History")
+        self.show_phone_cb.setChecked(engine.db.get_setting("show_phone_dictations") == "1")
+        self.show_phone_cb.stateChanged.connect(self._on_show_phone_toggled)
+        v.addWidget(_check_row(
+            self.show_phone_cb,
+            "Adds a Phone filter with what you dictated from the Wisperno phone app. It only has entries if "
+            "\u201cKeep a copy on the laptop\u201d is on in the phone app.",
+        ))
         privacy.addWidget(g)
         self._refresh_storage_stats()
 
@@ -708,6 +716,12 @@ class _GeneralSettings(QWidget):
             remove.clicked.connect(lambda _c=False, a=app: self._remove_app_style(a))
             self.app_styles_table.setCellWidget(row, 2, remove)
         self.app_styles_table.setEnabled(self.engine.config.app_styles_enabled)
+
+    def _on_show_phone_toggled(self, state: int) -> None:
+        self.engine.db.set_setting("show_phone_dictations", "1" if state != 0 else "0")
+        history = getattr(self.window(), "history_tab", None)
+        if history is not None:
+            history.refresh()
 
     def _on_app_styles_toggled(self, state: int) -> None:
         self.engine.set_app_styles_enabled(state != 0)

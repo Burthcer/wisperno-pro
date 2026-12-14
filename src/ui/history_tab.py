@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QScrollArea, QFrame, QMessageBox, QSizePolicy, QLayout,
 )
 
-from src import recent_audio
+from src import phone_source, recent_audio
 from src.ui import theme
 from src.ui.action_buttons import IconButton
 from src.branding import APP_NAME
@@ -137,7 +137,10 @@ FILTER_SEGMENTS = [
     ("dictation", "Dictations"),
     ("live_transcript", "Live Transcripts"),
     ("pinned", "Pinned"),
+    ("phone", "Phone"),  # only shown when "Show phone dictations in History" is on
 ]
+
+SHOW_PHONE_SETTING = "show_phone_dictations"
 
 
 class HistoryTab(QWidget):
@@ -231,7 +234,12 @@ class HistoryTab(QWidget):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
+        if self._shows_phone():
+            self._dirty = True  # phone dictations arrive from another program: nothing else announces them
         self._refresh_if_dirty()
+
+    def _shows_phone(self) -> bool:
+        return self.engine.db.get_setting(SHOW_PHONE_SETTING) == "1"
 
     def changeEvent(self, event) -> None:
         super().changeEvent(event)
@@ -285,6 +293,11 @@ class HistoryTab(QWidget):
             self.metrics_row.addWidget(self._metric_column(value, label, divider=i > 0), 1)
 
     def refresh(self) -> None:
+        show_phone = self._shows_phone()
+        self._filter_buttons["phone"].setVisible(show_phone)
+        if not show_phone and self._filter_mode == "phone":
+            self._filter_mode = "all"
+            self._update_filter_buttons()
         self._rebuild_metrics()
         while self.list_layout.count() > 1:
             item = self.list_layout.takeAt(0)
@@ -293,9 +306,13 @@ class HistoryTab(QWidget):
 
         pinned_only = self._filter_mode == "pinned"
         entry_type = self._filter_mode if self._filter_mode in ("dictation", "live_transcript") else None
-        rows = self.engine.db.list_history(
-            search=self.search_box.text().strip() or None, pinned_only=pinned_only, entry_type=entry_type,
-        )
+        search = self.search_box.text().strip() or None
+        if self._filter_mode == "phone":
+            rows = phone_source.list_rows(search)
+        else:
+            rows = self.engine.db.list_history(search=search, pinned_only=pinned_only, entry_type=entry_type)
+            if show_phone and self._filter_mode == "all":
+                rows = phone_source.merge_by_time(rows, phone_source.list_rows(search))
         self._rows, self._shown = rows, 0
         self._show_more()
         self._update_empty_state(not rows)
@@ -333,6 +350,12 @@ class HistoryTab(QWidget):
         return box
 
     def _update_empty_state(self, empty: bool) -> None:
+        if self._filter_mode == "phone" and not self.search_box.text().strip():
+            self._empty_head.setText("No phone dictations yet")
+            self._empty_sub.setText("Turn on \u201cKeep a copy on the laptop\u201d in the Wisperno phone app, then dictate.")
+            self.empty_state.setVisible(empty)
+            self.scroll.setVisible(not empty)
+            return
         searching = bool(self.search_box.text().strip()) or self._filter_mode != "all"
         self._empty_head.setText("Nothing matches that" if searching else "Your dictations will show up here")
         self._empty_sub.setText(
@@ -343,6 +366,9 @@ class HistoryTab(QWidget):
         self.scroll.setVisible(not empty)
 
     def _source_badge_for_row(self, row: dict) -> QLabel:
+        if row.get("entry_type") == "phone":
+            app = (row.get("target_app") or "").rsplit(".", 1)[-1]
+            return _source_badge(f"Phone \u00b7 {app}" if app else "Phone", theme.ACCENT_SECONDARY)
         if row.get("entry_type") == "live_transcript":
             return _source_badge("Live Session", SOURCE_BADGE_COLORS["live_transcript"])
         source = row["source"]
@@ -402,7 +428,7 @@ class HistoryTab(QWidget):
         # A writing-style entry's source badge already reads "Style: Professional" -
         # a second badge repeating the raw mode_used ("style_professional") would
         # just be redundant noise next to it.
-        if row.get("entry_type") != "live_transcript" and row["source"] != "writing_style":
+        if row.get("entry_type") not in ("live_transcript", "phone") and row["source"] != "writing_style":
             header.addWidget(_badge(MODE_LABELS.get(row["mode_used"], row["mode_used"])))
         header.addStretch()
         return header_widget
@@ -458,7 +484,11 @@ class HistoryTab(QWidget):
         del_btn = IconButton("trash", "Delete this entry", danger=True)
         del_btn.clicked.connect(lambda: self._delete(row["id"]))
         buttons = [copy_btn, pin_btn, fav_btn, dict_btn, del_btn]
-        if row.get("entry_type") != "live_transcript" and recent_audio.has_audio(row["id"]):
+        if row.get("entry_type") == "phone":
+            buttons = [copy_btn, del_btn]  # no pin, favourite or audio for phone items
+            for unused in (pin_btn, fav_btn, dict_btn):
+                unused.deleteLater()
+        elif row.get("entry_type") != "live_transcript" and recent_audio.has_audio(row["id"]):
             redo_btn = IconButton("retry", "Re-transcribe: run the saved audio again with a slower, more careful method. Replaces this entry's text.")
             redo_btn.clicked.connect(lambda: self._retranscribe(row["id"], redo_btn))
             buttons.insert(1, redo_btn)
@@ -503,8 +533,9 @@ class HistoryTab(QWidget):
         self.engine.db.toggle_pin(history_id)
         self.refresh()
 
-    def _delete(self, history_id: int) -> None:
-        self.engine.db.delete_history(history_id)
+    def _delete(self, history_id) -> None:
+        if not phone_source.delete(history_id):  # only takes "phone-<n>" ids
+            self.engine.db.delete_history(history_id)
         self.refresh()
 
     def _add_to_dictionary(self, raw_text: str) -> None:
