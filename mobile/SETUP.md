@@ -22,7 +22,7 @@ That's all. It stays on every time Wisperno Pro runs.
 
 1. **Tailscale:** install Tailscale from the Play Store, sign in with the same account as the
    laptop, and switch it on.
-2. **Install the app:** copy `Wisperno-Phone-0.6.2.apk` to the phone (Google Drive, Quick Share
+2. **Install the app:** copy `Wisperno-Phone-0.6.3.apk` to the phone (Google Drive, Quick Share
    or a USB cable) and tap it.
    - If asked, allow **Install unknown apps** for the app you opened it from (Files, Drive...).
    - If Play Protect warns about an unknown app, tap **More details → Install anyway**. It's
@@ -110,8 +110,8 @@ typing** before this version, it stays on.
   only lets the microphone service start from something on screen.
 - **Clean or AI polish?** Clean is instant and rules-only: it removes ums and repeats and fixes punctuation. AI
   polish also lets the laptop's AI smooth the wording and grammar. Home explains it too.
-- **Swearing** (Settings → Dictation): Keep, Soften (“what the fuck” → “what on earth”), f*** or Remove. Needs
-  Wisperno Pro 1.13.0; an older laptop ignores it.
+- **Swearing** (Settings → Dictation): Keep, Soften (“what the actual fuck do you not get” → “what on earth do you not get”: angry wording is toned down and the sentence stays whole) or f***. Needs
+  Wisperno Pro 1.13.1; an older laptop ignores it.
 - **Clipboard:** dictated text is typed straight into the box and your clipboard is left alone. Turn on **Also
   copy dictation to the clipboard** to have both. A few apps refuse typed-in text; then it is pasted instead, and
   your old clipboard is put back.

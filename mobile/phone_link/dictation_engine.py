@@ -313,12 +313,13 @@ class DictationEngine:
 
     @staticmethod
     def swearing(text: str, how: str) -> str:
-        """The phone's own swearing setting: "soften" (neutral wording), "mask" (f***) or "remove". Anything else, or
-        nothing, leaves the text as the laptop's own setting made it."""
-        if how == "soften":
+        """The phone's own swearing setting: "soften" (neutral wording that keeps the sentence whole) or "mask" (f***).
+        "remove" is what older phone apps sent; it now means the same as soften, because deleting a word outright left
+        broken sentences. Anything else, or nothing, leaves the text as the laptop's own setting made it."""
+        if how in ("soften", "remove"):
             return neutralize_profanity(text)
-        if how in ("mask", "remove"):
-            return apply_profanity_filter(text, "censor" if how == "mask" else "remove")
+        if how == "mask":
+            return apply_profanity_filter(text, "censor")
         return text
 
     def _clean(self, raw: str, mode: str, style: str, transform: str = ""):
