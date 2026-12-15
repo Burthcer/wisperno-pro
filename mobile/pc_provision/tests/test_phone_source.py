@@ -1,5 +1,6 @@
 """Tests for the PC app's phone-dictation reader (src/phone_source.py). Run: python -m unittest discover -s mobile/pc_provision/tests"""
 
+import sqlite3
 import sys
 import tempfile
 import time
@@ -22,7 +23,7 @@ class PhoneSourceTest(unittest.TestCase):
     def test_missing_file_means_no_rows(self):
         self.assertEqual(phone_source.list_rows(path=self.db), [])
 
-    def test_rows_shape_search_merge_delete(self):
+    def test_rows_shape_search_and_pins(self):
         phone_history.add("S24 Ultra", "com.whatsapp", {"raw": "um hi", "text": "Hi.", "seconds": 1.2, "total_ms": 900}, path=self.db)
         time.sleep(1.1)
         phone_history.add("S24 Ultra", "", {"raw": "buy milk", "text": "Buy milk.", "seconds": 2, "total_ms": 1100}, path=self.db)
@@ -31,11 +32,15 @@ class PhoneSourceTest(unittest.TestCase):
         self.assertEqual(rows[0]["entry_type"], "phone")
         self.assertTrue(rows[0]["id"].startswith("phone-"))
         self.assertEqual([r["polished_transcript"] for r in phone_source.list_rows("milk", path=self.db)], ["Buy milk."])
-        merged = phone_source.merge_by_time([{"timestamp": "2000-01-01T00:00:00", "polished_transcript": "old pc"}], rows)
-        self.assertEqual(merged[-1]["polished_transcript"], "old pc")
-        self.assertTrue(phone_source.delete(rows[0]["id"], path=self.db))
-        self.assertFalse(phone_source.delete("123", path=self.db))
-        self.assertEqual(len(phone_source.list_rows(path=self.db)), 1)
+        self.assertEqual(phone_source.list_rows(only="pinned", path=self.db), [])
+        oldest = phone_source.number(rows[-1]["id"])
+        phone_history.add("S24 Ultra", "", {"raw": "x", "text": "Newest.", "seconds": 1, "total_ms": 1}, path=self.db)
+        conn = sqlite3.connect(self.db)
+        conn.execute("UPDATE phone_dictations SET is_pinned = 1 WHERE id = ?", (oldest,))
+        conn.commit()
+        conn.close()
+        self.assertEqual(phone_source.list_rows(path=self.db)[0]["polished_transcript"], "Hi.")  # pinned first
+        self.assertEqual(len(phone_source.list_rows(only="pinned", path=self.db)), 1)
 
     def test_damaged_file_is_ignored(self):
         self.db.write_bytes(b"not a database")

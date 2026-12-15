@@ -627,15 +627,29 @@ class WispernoEngine(QObject):
         """History -> Re-transcribe: run a kept recording through the careful Whisper
         method and overwrite that row. Returns False if it can't start right now
         (engines loading, another dictation running, or the audio is gone)."""
-        from src import recent_audio
+        from src import phone_source, recent_audio
 
         if not self._engines_ready or self._processing or self._live_worker is not None:
             return False
-        audio = recent_audio.load(history_id)
+        db = self.db
+        phone_id = phone_source.number(history_id)
+        if phone_id is None:
+            audio = recent_audio.load(history_id)
+        else:  # a phone dictation: its audio and text are in Phone Link's own files
+            import phone_history
+            from src.test_recordings import read_wav
+
+            path = phone_history.audio_path(phone_id)
+            audio = read_wav(path) if path.exists() else None
+
+            class db:  # the one call the worker makes
+                @staticmethod
+                def update_history_text(_row_id, raw, text):
+                    phone_history.update_text(phone_id, raw, text)
         if audio is None:
             return False
         self._processing = True
-        worker = RetranscribeWorker(history_id, audio, self.transcriber, self.transformer, self.db)
+        worker = RetranscribeWorker(history_id, audio, self.transcriber, self.transformer, db)
         worker.result_ready.connect(self.history_added)
         worker.result_ready.connect(self.retranscribed)
         worker.error.connect(self.retranscribe_failed)
@@ -649,7 +663,11 @@ class WispernoEngine(QObject):
 
         self.config.keep_recent_recordings = int(count)
         self.save_config()
-        recent_audio.prune(int(count))  # lowering the number deletes the extra clips now
+        recent_audio.prune(int(count), self.db.saved_ids())  # lowering the number deletes the extra clips now
+        if getattr(self, "phone", None):
+            import phone_history
+
+            phone_history.prune(int(count))
 
     def set_trim_rambling(self, enabled: bool) -> None:
         self.config.trim_rambling = enabled

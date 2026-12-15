@@ -1,9 +1,8 @@
 """
-Phone dictations for the PC app's History (Settings -> "Show phone dictations in History", off by default).
+Phone dictations for the Phone page. They live in the separate database Phone Link writes when the
+phone's "Save a copy on the laptop" is on; this never touches wisperno.db, so they never show in History.
 
-Reads the separate database Phone Link writes when the phone's "Keep a copy on the laptop" is on; it never
-touches wisperno.db. Rows are shaped like history rows, with entry_type="phone" and a "phone-<n>" id.
-See mobile/pc_provision/DESIGN.md.
+Rows are shaped like history rows, with entry_type="phone" and a "phone-<n>" id.
 """
 
 import os
@@ -19,8 +18,14 @@ def default_path() -> Path:
     return Path(os.environ.get("APPDATA", str(Path.home()))) / "WispernoPro" / "PhoneLink" / "phone_dictations.db"
 
 
-def list_rows(search: Optional[str] = None, limit: int = 500, path: Optional[Path] = None) -> List[Dict]:
-    """Phone dictations, newest first. Never raises: a missing or damaged file just means none."""
+def number(row_id) -> Optional[int]:
+    """The database id inside "phone-<n>", or None for anything else."""
+    text = str(row_id)
+    return int(text[6:]) if text.startswith("phone-") else None
+
+
+def list_rows(search: Optional[str] = None, only: str = "", limit: int = 500, path: Optional[Path] = None) -> List[Dict]:
+    """Pinned first, then newest. `only`: "", "pinned" or "favorites". A missing or damaged file means none."""
     p = path or default_path()
     if not p.exists():
         return []
@@ -35,14 +40,13 @@ def list_rows(search: Optional[str] = None, limit: int = 500, path: Optional[Pat
         if search:
             sql += " WHERE polished_transcript LIKE ? OR raw_transcript LIKE ?"
             args += [f"%{search}%", f"%{search}%"]
-        sql += " ORDER BY id DESC LIMIT ?"
-        args.append(limit)
-        rows = conn.execute(sql, args).fetchall()
+        sql += " ORDER BY id DESC"
+        rows = [dict(r) for r in conn.execute(sql, args).fetchall()]
     except sqlite3.Error:
         return []
     finally:
         conn.close()
-    return [{
+    out = [{
         "id": f"phone-{r['id']}",
         "timestamp": r["timestamp"],
         "raw_transcript": r["raw_transcript"],
@@ -54,27 +58,12 @@ def list_rows(search: Optional[str] = None, limit: int = 500, path: Optional[Pat
         "source": "phone",
         "source_device": r["device_name"],
         "target_app": r["target_app"],
-        "is_pinned": 0,
-        "is_favorite": 0,
+        "is_pinned": r.get("is_pinned", 0),
+        "is_favorite": r.get("is_favorite", 0),
         "mode_used": "",
     } for r in rows]
-
-
-def merge_by_time(pc_rows: List[Dict], phone_rows: List[Dict]) -> List[Dict]:
-    """For the "All" filter when the setting is on: pinned first (as History does), then newest first."""
-    return sorted(pc_rows + phone_rows, key=lambda r: (r.get("is_pinned") or 0, str(r.get("timestamp", ""))), reverse=True)
-
-
-def delete(row_id: str, path: Optional[Path] = None) -> bool:
-    if not str(row_id).startswith("phone-"):
-        return False
-    p = path or default_path()
-    if not p.exists():
-        return False
-    conn = sqlite3.connect(str(p))
-    try:
-        cur = conn.execute("DELETE FROM phone_dictations WHERE id = ?", (int(str(row_id)[6:]),))
-        conn.commit()
-        return cur.rowcount > 0
-    finally:
-        conn.close()
+    if only == "pinned":
+        out = [r for r in out if r["is_pinned"]]
+    elif only == "favorites":
+        out = [r for r in out if r["is_favorite"]]
+    return sorted(out, key=lambda r: not r["is_pinned"])[:limit]  # stable: newest first within each half

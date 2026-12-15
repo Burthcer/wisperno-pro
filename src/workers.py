@@ -323,7 +323,8 @@ class InferenceWorker(QThread):
             if history_id and self.keep_recent > 0:
                 try:
                     from src import recent_audio
-                    recent_audio.save(history_id, self.audio_array, self.keep_recent)
+                    recent_audio.save(history_id, self.audio_array, self.keep_recent,
+                                      getattr(self.db, "saved_ids", list)())
                     self.recording_saved.emit(history_id)
                 except Exception as e:
                     logger.warning(f"Could not keep the recording for re-transcribe: {e}")
