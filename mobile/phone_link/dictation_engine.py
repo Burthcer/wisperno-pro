@@ -32,7 +32,7 @@ from src.direct_formatter import format_direct  # noqa: E402
 from src.paragraphing import split_into_paragraphs  # noqa: E402
 from src.ramble_trim import trim_rambling  # noqa: E402
 from src.self_correction import apply_self_correction  # noqa: E402
-from src.swear_filter import apply_profanity_filter  # noqa: E402
+from src.swear_filter import apply_profanity_filter, neutralize_profanity  # noqa: E402
 from src.vocabulary import Vocabulary  # noqa: E402
 from src.writing_styles import WRITING_STYLES_BY_ID  # noqa: E402
 
@@ -291,7 +291,7 @@ class DictationEngine:
         return np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
 
     def process(self, pcm: bytes, mode: str = "clean", style: str = "default", careful: bool = False,
-                transform: str = "") -> Dict:
+                transform: str = "", profanity: str = "") -> Dict:
         """mode: 'clean' (fast rules), 'polish' (AI when there's room, else rules), 'raw' (Whisper only).
         [transform] is a transform's id: its own prompt is used instead, when the AI has room."""
         t0 = time.perf_counter()
@@ -306,9 +306,20 @@ class DictationEngine:
             raw = (self._transcriber.transcribe(audio, careful=True) if careful else self._transcriber.transcribe(audio)) or ""
             stt_ms = (time.perf_counter() - t_stt) * 1000
             text, cleanup = self._clean(raw, mode, style, transform)
+            text = self.swearing(text, profanity)
         total_ms = (time.perf_counter() - t0) * 1000
         return {"text": text, "raw": raw, "seconds": round(seconds, 2), "stt_ms": round(stt_ms),
                 "total_ms": round(total_ms), "cleanup": cleanup}
+
+    @staticmethod
+    def swearing(text: str, how: str) -> str:
+        """The phone's own swearing setting: "soften" (neutral wording), "mask" (f***) or "remove". Anything else, or
+        nothing, leaves the text as the laptop's own setting made it."""
+        if how == "soften":
+            return neutralize_profanity(text)
+        if how in ("mask", "remove"):
+            return apply_profanity_filter(text, "censor" if how == "mask" else "remove")
+        return text
 
     def _clean(self, raw: str, mode: str, style: str, transform: str = ""):
         raw = raw.strip()

@@ -185,9 +185,10 @@ object Ui {
             }
         }
         options.forEach { (key, label) ->
-            val t = text(c, label, 14f, PILL_TEXT, bold = true).apply {
+            val t = text(c, label, 13.5f, PILL_TEXT, bold = true).apply {
                 gravity = Gravity.CENTER
-                setPadding(0, dp(c, 9), 0, dp(c, 9))
+                maxLines = 1 // a label never wraps and never touches the edge of its pill
+                setPadding(dp(c, 8), dp(c, 11), dp(c, 8), dp(c, 11))
                 setOnClickListener { paint(key); onPick(key) }
             }
             views.add(t)

@@ -71,7 +71,7 @@ class Prefs(context: Context) {
     /** "clean" (tidy up, offline rules), "polish" (laptop's AI clean-up when it has room), "raw", or "x:<transform id>". */
     var mode: String
         get() = sp.getString("mode", "clean")!!
-        set(v) = sp.edit {putString("mode", v)}
+        set(v) { sp.edit {putString("mode", v)}; Widgets.refresh(app) }
 
     /** The laptop's transforms as JSON, and which version of the list that is. */
     var transforms: String
@@ -95,6 +95,16 @@ class Prefs(context: Context) {
     /** Milliseconds between the bubble's own checks; 0 = only when something else asks. */
     val checkEveryMs: Long
         get() = when (checkMode) { "balanced" -> 300_000L; "saver" -> 0L; else -> 60_000L }
+
+    /** What to do with swearing: "keep" (as said), "soften" (neutral wording), "mask" (f***) or "remove". */
+    var swearing: String
+        get() = sp.getString("swearing", "keep")!!
+        set(v) = sp.edit {putString("swearing", v)}
+
+    /** Dictated text is typed straight into the box. When this is on it is also left on the clipboard. */
+    var copyDictation: Boolean
+        get() = sp.getBoolean("copyDictation", false)
+        set(v) = sp.edit {putBoolean("copyDictation", v)}
 
     var keepOnLaptop: Boolean
         get() = sp.getBoolean("keepOnLaptop", true)
@@ -129,7 +139,7 @@ class Prefs(context: Context) {
     /** Wisperno's on/off switch: the floating mic and its background service. */
     var bubbleOn: Boolean
         get() = sp.getBoolean("bubbleOn", false)
-        set(v) = sp.edit {putBoolean("bubbleOn", v)}
+        set(v) { sp.edit {putBoolean("bubbleOn", v)}; Widgets.refresh(app) }
 
     /** Bubble diameter in dp. */
     var bubbleSize: Int

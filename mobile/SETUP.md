@@ -4,7 +4,7 @@ You talk into your phone, your laptop writes it up with Wisperno's Whisper, and 
 on your phone in whatever app you're typing in. Your voice goes only to your own laptop, over
 Tailscale, encrypted with a key that only your phone and your laptop have.
 
-**You need:** the laptop on with **Wisperno Pro** running (version 1.12.0 or newer), and Tailscale on both
+**You need:** the laptop on with **Wisperno Pro** running (version 1.13.0 or newer), and Tailscale on both
 devices (same account).
 
 ---
@@ -22,7 +22,7 @@ That's all. It stays on every time Wisperno Pro runs.
 
 1. **Tailscale:** install Tailscale from the Play Store, sign in with the same account as the
    laptop, and switch it on.
-2. **Install the app:** copy `Wisperno-Phone-0.5.0.apk` to the phone (Google Drive, Quick Share
+2. **Install the app:** copy `Wisperno-Phone-0.6.0.apk` to the phone (Google Drive, Quick Share
    or a USB cable) and tap it.
    - If asked, allow **Install unknown apps** for the app you opened it from (Files, Drive...).
    - If Play Protect warns about an unknown app, tap **More details → Install anyway**. It's
@@ -95,6 +95,22 @@ They use the laptop's AI.
 
 The first time, open Wisperno with the laptop on so the list can arrive. If you turned on **Wisperno
 typing** before this version, it stays on.
+
+## The bubble's panel, widgets, swearing and the clipboard
+
+- **Hold the bubble** and let go: switch it off, pick what your speech is written as (or flip to **Rewrite the
+  box**), snooze, and see your three newest dictations plus anything pinned. Tap one to copy it.
+- **Widgets** (long-press the home screen, then **Widgets → Wisperno**): an on/off switch (1×1), a **Write it as**
+  picker that steps Clean → AI polish → your starred transforms (2×1), and your latest three dictations, tap one
+  to copy it (2×2). A widget can't start the microphone itself (Android doesn't allow it), so you still talk to
+  the bubble, the keyboard or the app.
+- **Clean or AI polish?** Clean is instant and rules-only: it removes ums and repeats and fixes punctuation. AI
+  polish also lets the laptop's AI smooth the wording and grammar. Home explains it too.
+- **Swearing** (Settings → Dictation): Keep, Soften (“what the fuck” → “what on earth”), f*** or Remove. Needs
+  Wisperno Pro 1.13.0; an older laptop ignores it.
+- **Clipboard:** dictated text is typed straight into the box and your clipboard is left alone. Turn on **Also
+  copy dictation to the clipboard** to have both. A few apps refuse typed-in text; then it is pasted instead, and
+  your old clipboard is put back.
 
 ## When the laptop can't be reached
 

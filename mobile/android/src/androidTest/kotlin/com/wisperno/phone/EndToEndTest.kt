@@ -2,6 +2,7 @@ package com.wisperno.phone
 
 import android.Manifest
 import android.app.UiAutomation
+import android.content.ClipboardManager
 import android.content.Intent
 import android.os.ParcelFileDescriptor
 import androidx.test.core.app.ActivityScenario
@@ -31,6 +32,7 @@ import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import java.util.regex.Pattern
 import kotlin.concurrent.thread
 
@@ -191,6 +193,130 @@ class EndToEndTest {
         assertTrue(!prefs.bubbleOn && !BubbleService.running)
     }
 
+    private fun seedHistory() {
+        val h = History(app)
+        val base = System.currentTimeMillis() - 100_000
+        h.add(History.Item(base + 1, "First dictation about lunch", "a", 1, "laptop"))
+        h.add(History.Item(base + 2, "Second one about the meeting", "a", 1, "laptop"))
+        h.add(History.Item(base + 3, "Third one about trains", "a", 1, "laptop"))
+        h.add(History.Item(base + 4, "Fourth newest one about cats", "a", 1, "laptop"))
+        h.add(History.Item(base - 500_000, "An old pinned note", "a", 1, "laptop", pinned = true))
+    }
+
+    private fun holdTheBubble(): UiObject2 {
+        run("appops set ${app.packageName} SYSTEM_ALERT_WINDOW allow")
+        run("pm grant ${app.packageName} android.permission.POST_NOTIFICATIONS")
+        prefs.bubbleOn = true
+        prefs.snoozeUntil = 0
+        BubbleService.start(app)
+        device.pressHome()
+        val bubble = By.desc("Wisperno dictate")
+        assertNotNull("bubble", device.wait(Until.findObject(bubble), 10_000))
+        Thread.sleep(1200)
+        val at = device.findObject(bubble).visibleBounds
+        device.swipe(at.centerX(), at.centerY(), at.centerX(), at.centerY(), 160)
+        return requireNotNull(device.wait(Until.findObject(By.text("Snooze the bubble")), 5_000)) { "panel" }
+    }
+
+    @Test fun panelShowsRecentHistoryWithoutSettingsAndTapCopies() {
+        fetchTransforms()
+        seedHistory()
+        holdTheBubble()
+        assertNotNull("recent heading", device.findObject(By.text("Recent")))
+        assertNotNull("pinned one is there", device.findObject(By.descContains("An old pinned note")))
+        assertNotNull("newest is there", device.findObject(By.descContains("Fourth newest")))
+        assertTrue("only the newest three", device.findObject(By.descContains("First dictation")) == null)
+        assertTrue("no Settings row", device.findObject(By.text("Settings")) == null)
+        assertNotNull("write/rewrite switch", device.findObject(By.text("Rewrite the box")))
+        // every style is visible without sideways scrolling: the last chip is on screen too
+        assertNotNull("all styles shown", device.findObject(By.text(Pattern.compile("(★ )?Emojify"))))
+        device.findObject(By.descContains("Fourth newest")).click()
+        Thread.sleep(700)
+        openTextBox(bubble = false) // Android only lets the app in front read the clipboard
+        Thread.sleep(500)
+        val copied = AtomicReference<String>()
+        instr.runOnMainSync { copied.set(app.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text?.toString()) }
+        assertEquals("Fourth newest one about cats", copied.get())
+    }
+
+    @Test fun widgetsInflateAndTheirTapsWork() {
+        fetchTransforms()
+        seedHistory()
+        // every widget layout inflates and shows what it should
+        val holder = android.widget.FrameLayout(app)
+        val toggle = Widgets.views(app, ToggleWidget::class.java).apply(app, holder)
+        val style = Widgets.views(app, StyleWidget::class.java).apply(app, holder)
+        val history = Widgets.views(app, HistoryWidget::class.java).apply(app, holder)
+        assertEquals("Off", toggle.findViewById<android.widget.TextView>(R.id.label).text.toString())
+        assertEquals("Clean", style.findViewById<android.widget.TextView>(R.id.name).text.toString())
+        assertEquals("Fourth newest one about cats", history.findViewById<android.widget.TextView>(R.id.row0).text.toString())
+
+        // the style widget steps Clean -> AI polish -> the next transform -> ...
+        prefs.mode = "clean"
+        val cycle = AtomicReference<List<String>>()
+        instr.runOnMainSync { cycle.set(Widgets.cycle(app)) }
+        assertEquals(listOf("clean", "polish"), cycle.get().take(2))
+        assertTrue(cycle.get().size > 4)
+        app.sendBroadcast(Intent(app, WidgetActions::class.java).setAction(Widgets.ACTION_CYCLE))
+        waitFor("polish") { prefs.mode == "polish" }
+        app.sendBroadcast(Intent(app, WidgetActions::class.java).setAction(Widgets.ACTION_CYCLE))
+        waitFor("a transform") { prefs.mode.startsWith("x:") }
+
+        // the history widget copies the row you tap
+        val newest = History(app).all().first { !it.pinned }
+        app.sendBroadcast(Intent(app, WidgetActions::class.java).setAction(Widgets.ACTION_COPY)
+            .setData(android.net.Uri.parse("wisperno://copy/${newest.time}")))
+        Thread.sleep(1500)
+
+        // the switch turns the bubble off
+        prefs.bubbleOn = true
+        app.sendBroadcast(Intent(app, WidgetActions::class.java).setAction(Widgets.ACTION_OFF))
+        waitFor("off") { !prefs.bubbleOn }
+        assertTrue(!Widgets.isOn(app))
+    }
+
+    private fun waitFor(what: String, ok: () -> Boolean) {
+        val until = System.currentTimeMillis() + 10_000
+        while (!ok() && System.currentTimeMillis() < until) Thread.sleep(150)
+        assertTrue(what, ok())
+    }
+
+    /** Screenshots of the screens I changed, for a look: they are left in /sdcard/Download (not part of what passes or fails). */
+    @Test fun reviewScreens() {
+        fetchTransforms()
+        seedHistory()
+        fun shot(name: String) { Thread.sleep(2200); run("screencap -p /sdcard/Download/wp-$name.png") }
+        listOf(MainActivity.TAB_HOME to "home", MainActivity.TAB_TRANSFORMS to "transforms", MainActivity.TAB_SETTINGS to "settings").forEach { (tab, name) ->
+            app.startActivity(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, tab)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+            shot(name)
+            if (tab == MainActivity.TAB_SETTINGS) { device.findObject(By.scrollable(true))?.scroll(Direction.DOWN, 1f); shot("settings2") }
+        }
+        // the widgets, drawn at the size they have on a home screen (1x1, 2x1, 2x2 cells)
+        val dp = app.resources.displayMetrics.density
+        val sizes = listOf(ToggleWidget::class.java to (72 to 72), StyleWidget::class.java to (160 to 72), HistoryWidget::class.java to (160 to 160))
+        val holder = android.widget.FrameLayout(app)
+        val sheet = android.graphics.Bitmap.createBitmap((420 * dp).toInt(), (180 * dp).toInt(), android.graphics.Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(sheet).apply { drawColor(0xFF444B55.toInt()) }
+        var x = 8 * dp
+        instr.runOnMainSync {
+            sizes.forEach { (cls, wh) ->
+                val v = Widgets.views(app, cls).apply(app, holder)
+                v.measure(android.view.View.MeasureSpec.makeMeasureSpec((wh.first * dp).toInt(), android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec((wh.second * dp).toInt(), android.view.View.MeasureSpec.EXACTLY))
+                v.layout(0, 0, v.measuredWidth, v.measuredHeight)
+                canvas.save(); canvas.translate(x, 8 * dp); v.draw(canvas); canvas.restore()
+                x += v.measuredWidth + 8 * dp
+            }
+        }
+        File(app.getExternalFilesDir(null), "w.png").outputStream().use { sheet.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        run("cp ${File(app.getExternalFilesDir(null), "w.png").path} /sdcard/Download/wp-widgets.png")
+        holdTheBubble()
+        shot("panel")
+        device.findObject(By.text("Rewrite the box"))?.click()
+        shot("panel-rewrite")
+    }
+
     private fun openApp() = app.startActivity(Intent(app, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
 
@@ -288,7 +414,7 @@ class EndToEndTest {
         app.startActivity(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_SETTINGS)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         prefs.checkMode = "quick"
-        scrollTo(By.text("Only when used")).click()
+        scrollTo(By.text("Saver")).click()
         val until = System.currentTimeMillis() + 5_000
         while (prefs.checkMode != "saver" && System.currentTimeMillis() < until) Thread.sleep(100)
         assertEquals("saver", prefs.checkMode)
@@ -396,19 +522,24 @@ class EndToEndTest {
             assertTrue("cancelled", !Dictation.busy)
             assertTrue("nothing typed", History(app).all().isEmpty())
 
+            // your clipboard is left alone: whatever was on it before is still there after the dictation is typed in
+            instr.runOnMainSync { app.getSystemService(ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText("t", "my own clipboard")) }
             device.findObject(By.desc("Wisperno dictate")).click()
             Thread.sleep(4800)
             device.findObject(By.desc("Wisperno dictate")).click()
             assertNotNull("text in the box", device.wait(Until.findObject(By.desc("Test text box").text(spoken)), 60_000))
+            val clip = AtomicReference<String>()
+            instr.runOnMainSync { clip.set(app.getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text?.toString()) }
+            assertEquals("the clipboard was not touched", "my own clipboard", clip.get())
 
             // hold the bubble, pick a transform: what's in the box is rewritten
             Thread.sleep(2000)
             val at = device.findObject(By.desc("Wisperno dictate")).visibleBounds
             device.swipe(at.centerX(), at.centerY(), at.centerX(), at.centerY(), 160)
+            device.wait(Until.findObject(By.text("Rewrite the box")), 5_000).click()
             val row = device.wait(Until.findObject(By.desc("Rewrite what's in the box")), 5_000)
             assertNotNull("rewrite row", row)
-            val casual = row.findObject(By.text("Casual")) ?: row.scrollUntil(Direction.RIGHT, Until.findObject(By.text("Casual")))
-            casual.click()
+            row.findObject(By.text("Casual")).click()
             val rewritten = device.wait(Until.findObject(By.desc("Test text box")
                 .text(Pattern.compile("(?s)[^a-z]*MEETING NOTES[^a-z]*"))), 30_000)
             assertNotNull("rewritten: ${device.findObject(By.desc("Test text box"))?.text}", rewritten)

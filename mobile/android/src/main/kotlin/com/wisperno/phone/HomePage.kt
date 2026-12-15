@@ -120,7 +120,19 @@ class HomePage(private val app: MainActivity) : Page, Dictation.Listener {
         val explain = Ui.text(app, explain(), 13f, Ui.MUTED)
         card.addView(StylePicker.build(app) { explain.text = explain() }, Ui.lp(top = d(10)))
         card.addView(explain, Ui.lp(top = d(8)))
+        card.addView(Ui.divider(app), Ui.lp(h = 1, top = d(12), bottom = d(10)))
+        card.addView(Ui.text(app, "What's the difference?", 12f, Ui.MUTED))
+        card.addView(legend("Clean", "Instant. Rules only: removes ums and repeats, handles “scratch that”, fixes punctuation and capitals. Your wording stays as you said it."), Ui.lp(top = d(6)))
+        card.addView(legend("AI polish", "The laptop's AI also smooths the wording and grammar, so it reads like writing. A little slower, and needs graphics memory to spare."), Ui.lp(top = d(6)))
+        card.addView(legend("Raw", "Exactly what was heard, nothing changed."), Ui.lp(top = d(6)))
         return card
+    }
+
+    private fun legend(name: String, text: String): TextView = Ui.text(app, "$name  ·  $text", 12.5f, Ui.MUTED).apply {
+        val s = android.text.SpannableString(this.text)
+        s.setSpan(android.text.style.ForegroundColorSpan(Ui.PAPER), 0, name.length, 0)
+        s.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, name.length, 0)
+        this.text = s
     }
 
     private fun explain() = Transforms.selected(app)?.let { "${it.about} Uses the laptop's AI." } ?: when (app.prefs.mode) {

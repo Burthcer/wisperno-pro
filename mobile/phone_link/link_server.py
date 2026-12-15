@@ -174,7 +174,7 @@ class PhoneLinkServer:
                 job = {"id": str(msg.get("id", ""))[:64], "mode": msg.get("mode", "clean"),
                        "style": msg.get("style", "default"), "keep_on_pc": bool(msg.get("keep_on_pc", False)),
                        "app": str(msg.get("app", ""))[:120], "careful": bool(msg.get("careful", False)), "transform": str(msg.get("transform", ""))[:80],
-                       "t0": time.perf_counter()}
+                       "profanity": str(msg.get("profanity", ""))[:10], "t0": time.perf_counter()}
                 if not self.engine.ready:
                     writer.write(with_length(session.seal_json({"op": "status", "engine": self.engine.status()})))
                 loop.run_in_executor(self._pool, self.engine.prepare, job["mode"])  # load while you talk
@@ -189,7 +189,7 @@ class PhoneLinkServer:
                 current, job = job, None
                 try:
                     await loop.run_in_executor(self._pool, self.engine.refresh_pc_data)
-                    extra = {k: current[k] for k in ("careful", "transform") if current[k]}
+                    extra = {k: current[k] for k in ("careful", "transform", "profanity") if current[k]}
                     result = await loop.run_in_executor(
                         self._pool, partial(self.engine.process, pcm, current["mode"], current["style"], **extra))
                 except Exception as e:

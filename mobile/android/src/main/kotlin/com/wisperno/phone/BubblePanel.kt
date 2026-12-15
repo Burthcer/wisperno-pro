@@ -13,13 +13,14 @@ class BubblePanel(c: Context, actions: Actions) {
         fun retry()
         fun rewrite(transform: Transform)
         fun undo()
+        fun copy(text: String)
         fun open(tab: Int)
     }
 
     val view: LinearLayout
     /** The grab area: the service drags the window when this is dragged. */
     val handle: View
-    val width = Ui.dp(c, 280)
+    val width = Ui.dp(c, 300)
 
     init {
         val d = { v: Int -> Ui.dp(c, v) }
@@ -27,7 +28,7 @@ class BubblePanel(c: Context, actions: Actions) {
         view = Ui.vertical(c).apply {
             val r = d(22).toFloat()
             background = Ui.shadowed(c, Ui.rounded(Ui.CARD, r, d(1), Ui.BORDER_STRONG), r)
-            setPadding(d(14), d(8), d(17), d(17))
+            setPadding(d(14), d(8), d(14), d(12))
         }
 
         val top = Ui.vertical(c)
@@ -50,25 +51,53 @@ class BubblePanel(c: Context, actions: Actions) {
         handle = top
         view.addView(top)
 
-        view.addView(Ui.text(c, "Write my speech as", 12f, Ui.MUTED), Ui.lp(top = d(12)))
-        view.addView(StylePicker.build(c), Ui.lp(top = d(6)))
-
-        val transforms = Transforms.all(c)
-        if (transforms.isNotEmpty()) {
-            view.addView(Ui.text(c, "Rewrite what's in the box", 12f, Ui.MUTED), Ui.lp(top = d(12)))
-            view.addView(StylePicker.chipRow(c, transforms) { actions.rewrite(it) }
-                .apply { contentDescription = "Rewrite what's in the box" }, Ui.lp(top = d(6)))
+        // One list of styles, used two ways: to write what you say, or to rewrite what's already in the box.
+        val styles = Ui.vertical(c)
+        fun showStyles(rewrite: Boolean) {
+            styles.removeAllViews()
+            if (!rewrite) styles.addView(StylePicker.build(c))
+            else styles.addView(StylePicker.chipFlow(c, Transforms.all(c)) { actions.rewrite(it) }
+                .apply { contentDescription = "Rewrite what's in the box" })
         }
-
-        view.addView(Ui.text(c, "Snooze the bubble", 12f, Ui.MUTED), Ui.lp(top = d(12)))
-        val chips = Ui.horizontal(c)
-        Snooze.choices().forEachIndexed { i, (label, until) ->
-            chips.addView(Ui.chip(c, label) { actions.snooze(until()) },
-                Ui.lp(0, weight = 1f).apply { if (i > 0) marginStart = d(6) })
+        val hasTransforms = Transforms.all(c).isNotEmpty()
+        if (hasTransforms) {
+            view.addView(Ui.segmented(c, listOf("say" to "Write my speech as", "box" to "Rewrite the box"), "say") { showStyles(it == "box") },
+                Ui.lp(top = d(12)))
+        } else {
+            view.addView(Ui.text(c, "Write my speech as", 12f, Ui.MUTED), Ui.lp(top = d(12)))
         }
+        view.addView(styles, Ui.lp(top = d(10)))
+        showStyles(false)
+
+        view.addView(Ui.text(c, "Snooze the bubble", 12f, Ui.MUTED), Ui.lp(top = d(14)))
+        val chips = FlowLayout(c)
+        Snooze.choices().forEach { (label, until) -> chips.addView(Ui.chip(c, label) { actions.snooze(until()) }) }
         view.addView(chips, Ui.lp(top = d(6)))
 
-        view.addView(Ui.divider(c), Ui.lp(h = 1, top = d(12), bottom = d(4)))
+        val recent = History(c).forPanel()
+        if (recent.isNotEmpty()) {
+            val head2 = Ui.horizontal(c)
+            head2.addView(Ui.text(c, "Recent", 12f, Ui.MUTED), Ui.lp(0, weight = 1f))
+            head2.addView(Ui.text(c, "All history ›", 12f, Ui.PERIWINKLE).apply {
+                setPadding(d(8), d(4), 0, d(4))
+                setOnClickListener { actions.open(MainActivity.TAB_HISTORY) }
+            })
+            view.addView(head2, Ui.lp(top = d(14)))
+            recent.forEach { item ->
+                val line = Ui.vertical(c).apply {
+                    background = Ui.ripple(Ui.rounded(Ui.INK_DEEP, d(12).toFloat()))
+                    setPadding(d(12), d(8), d(12), d(8))
+                    contentDescription = "Copy: ${item.text.take(40)}"
+                    setOnClickListener { actions.copy(item.text) }
+                }
+                line.addView(Ui.text(c, (if (item.pinned) "📌 " else "") + item.text, 13f, Ui.PAPER).apply {
+                    maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+                view.addView(line, Ui.lp(top = d(6)))
+            }
+            view.addView(Ui.text(c, "Tap one to copy it.", 11f, Ui.MUTED), Ui.lp(top = d(4)))
+        }
+
         fun row(icon: Int, label: String, run: () -> Unit) {
             val line = Ui.horizontal(c).apply {
                 background = Ui.ripple(Ui.rounded(0, d(12).toFloat()))
@@ -79,10 +108,10 @@ class BubblePanel(c: Context, actions: Actions) {
             line.addView(Ui.text(c, label, 14f, Ui.PAPER, bold = true), Ui.lp(-2).apply { marginStart = d(12) })
             view.addView(line)
         }
+        val extra = Dictation.canRetry || RewriteUndo.available() != null
+        if (extra) view.addView(Ui.divider(c), Ui.lp(h = 1, top = d(10), bottom = d(4)))
         if (Dictation.canRetry) row(R.drawable.ic_redo, "Retry last recording") { actions.retry() }
         if (RewriteUndo.available() != null) row(R.drawable.ic_redo, "Undo last rewrite") { actions.undo() }
-        row(R.drawable.ic_history, "History") { actions.open(MainActivity.TAB_HISTORY) }
-        row(R.drawable.ic_settings, "Settings") { actions.open(MainActivity.TAB_SETTINGS) }
     }
 }
 

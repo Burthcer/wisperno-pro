@@ -167,7 +167,8 @@ object Dictation {
                         prefs.lastHost = c.connectedHost
                         prefs.pairingConfirmed = true
                         if (!stopped) ui(MicButton.State.LISTENING, "Listening… → ${welcome.str("laptop", pairing.laptopName)}")
-                        c.start(id, prefs.mode, AppStyle.forPackage(take.app), prefs.keepOnLaptop, take.app)
+                        c.start(id, prefs.mode, AppStyle.forPackage(take.app), prefs.keepOnLaptop, take.app,
+                            profanity = prefs.swearing.takeIf { it != "keep" } ?: "")
                         var sent = 0
                         while (!aborted) {
                             val ended = take.ended // read first: nothing is added after it is set
@@ -228,7 +229,7 @@ object Dictation {
                 ui(MicButton.State.WORKING, "Writing it up on this phone…")
                 PhoneFallback.transcribe(ctx, pcm) { text ->
                     if (text.isNullOrBlank()) fail(problem ?: "Didn't catch that.")
-                    else deliver(text, SystemClock.elapsedRealtime() - stopAt, "phone", pcm.size / 32000.0)
+                    else deliver(Swear.apply(text, prefs.swearing), SystemClock.elapsedRealtime() - stopAt, "phone", pcm.size / 32000.0)
                 }
             } else {
                 recorder.stop()
