@@ -67,7 +67,10 @@ class EndToEndTest {
         prefs.phoneFallback = false
         prefs.bubbleX = -1
         prefs.bubbleY = -1
-        History(app).clear()
+        // not History.clear(): that keeps pinned and favourite items, and an earlier run may have left some
+        File(app.filesDir, "history.json").delete()
+        File(app.filesDir, "recordings").deleteRecursively()
+        prefs.snoozeUntil = 0
         audioFile.writeBytes(instr.context.assets.open("speech.pcm").use { it.readBytes() })
     }
 
@@ -158,9 +161,11 @@ class EndToEndTest {
         val bubble = By.desc("Wisperno dictate")
         openApp()
         device.wait(Until.findObject(By.desc("Wisperno off")), 10_000).click()
-        assertNotNull("bubble on", device.wait(Until.findObject(bubble), 10_000))
+        assertNotNull("switched on", device.wait(Until.findObject(By.desc("Wisperno on")), 5_000))
+        assertTrue("out of the app's way", device.wait(Until.gone(bubble), 3_000))
 
         device.pressHome()
+        assertNotNull("bubble over other apps", device.wait(Until.findObject(bubble), 10_000))
         Thread.sleep(1200)
         val at = device.findObject(bubble).visibleBounds
         device.swipe(at.centerX(), at.centerY(), at.centerX(), at.centerY(), 160) // held, not moved
@@ -171,10 +176,15 @@ class EndToEndTest {
 
         openApp()
         device.wait(Until.findObject(By.text("Wake now")), 10_000).click()
+        assertTrue("awake", device.wait(Until.gone(By.text("Wake now")), 5_000))
+        device.pressHome()
         assertNotNull("bubble back", device.wait(Until.findObject(bubble), 10_000))
-        device.findObject(By.desc("Wisperno on")).click()
+        openApp()
+        device.wait(Until.findObject(By.desc("Wisperno on")), 10_000).click()
+        assertNotNull(device.wait(Until.findObject(By.desc("Wisperno off")), 5_000))
+        device.pressHome()
         assertTrue("off", device.wait(Until.gone(bubble), 8_000))
-        assertTrue(!prefs.bubbleOn)
+        assertTrue(!prefs.bubbleOn && !BubbleService.running)
     }
 
     private fun openApp() = app.startActivity(Intent(app, MainActivity::class.java)

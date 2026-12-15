@@ -99,6 +99,7 @@ class MainActivity : ComponentActivity() {
         Laptop.listen(laptopChanged)
         Laptop.watch(this)
         Laptop.check(this)
+        BubbleService.appInFront = true
         if (prefs.bubbleOn && Settings.canDrawOverlays(this) && !BubbleService.running) BubbleService.start(this)
         refreshAll()
     }
@@ -107,6 +108,7 @@ class MainActivity : ComponentActivity() {
         BubbleService.listeners.remove(bubbleChanged)
         History.listeners.remove(historyChanged)
         Laptop.forget(laptopChanged)
+        BubbleService.appInFront = false
         super.onPause()
     }
 
@@ -162,7 +164,7 @@ class MainActivity : ComponentActivity() {
         val until = snoozedUntil()
         state.text = when {
             until > 0 -> "Snoozed until ${Snooze.clock(this, until)}"
-            on -> "On · the bubble floats over your apps"
+            on -> "On · the bubble is over your other apps"
             else -> "Off · nothing running in the background"
         }
         state.setTextColor(if (on) Ui.LIME else Ui.MUTED)

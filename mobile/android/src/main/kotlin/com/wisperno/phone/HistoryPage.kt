@@ -119,7 +119,7 @@ class HistoryPage(private val app: MainActivity) : Page {
         val words = item.text.split(Regex("\\s+")).count { it.isNotEmpty() }
         val meta = listOfNotNull(
             "Pinned".takeIf { item.pinned },
-            DateUtils.getRelativeTimeSpanString(item.time).toString(),
+            if (System.currentTimeMillis() - item.time < 60_000) "Just now" else DateUtils.getRelativeTimeSpanString(item.time).toString(),
             app.appLabel(item.app).takeIf { item.app.isNotEmpty() && item.app != app.packageName },
             "%.0fs".format(item.seconds).takeIf { item.seconds > 0 },
             "$words words",
