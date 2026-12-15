@@ -554,6 +554,7 @@ class Transformer:
         self.active_model_layers: Optional[int] = None
         self.last_fallback_applied = False  # set by _transform_chunk; read by workers.py to warn the user
         self.adapter_active = False  # a personal Auto-clean adapter is loaded (see _lora_kwargs)
+        self._adapter_on = True  # ...and whether it is switched on right now (see _use_adapter)
         # Mutable, not baked into a closure: Settings can flip this live via
         # set_profanity_filter() with no engine/model restart needed - it only
         # affects a post-processing step on the final text, not inference.
@@ -622,6 +623,25 @@ class Transformer:
         except Exception as e:
             logger.error(f"Failed to initialize llama-cpp LLM '{model_path}': {e}")
             return None
+
+    def _use_adapter(self, on: bool) -> None:
+        """Switch the personal adapter on for Auto-clean and off for everything else. It is trained for the light
+        Auto-clean pass only; left on, it pulled Polite, Professional, Grammar Correct and every other prompt
+        towards that same minimal fix, so transforms came back almost unchanged (measured: Polite, Professional and
+        Grammar Correct gave the same output). Scale 0 turns it off without reloading; the cache is reset so no
+        text computed under the other setting is reused."""
+        adapter = getattr(self.llm, "_lora_adapter", None)
+        if not self.adapter_active or adapter is None or on == self._adapter_on:
+            return
+        import ctypes
+        import llama_cpp
+        adapters = (llama_cpp.llama_adapter_lora_p_ctypes * 1)(adapter)
+        scales = (ctypes.c_float * 1)(self.llm.lora_scale if on else 0.0)
+        if llama_cpp.llama_set_adapters_lora(self.llm._ctx.ctx, adapters, 1, scales):
+            logger.warning("Could not switch the personal adapter; leaving it as it was.")
+            return
+        self.llm.reset()
+        self._adapter_on = on
 
     def _lora_kwargs(self) -> dict:
         """The personal Auto-clean adapter, if its file is installed (it is never part of a public build)."""
@@ -942,6 +962,7 @@ class Transformer:
         self.last_fallback_applied = False
         if not raw_text or not raw_text.strip():
             return ""
+        self._use_adapter(False)
         if mode == "raw" or self.llm is None:
             return apply_profanity_filter(raw_text.strip(), self.profanity_filter)
 
@@ -966,6 +987,7 @@ class Transformer:
             return ""
         if self.llm is None:
             return apply_profanity_filter(fallback_format(text), self.profanity_filter)
+        self._use_adapter(True)
         if len(text.split()) > CLEAN_CHUNK_WORDS:
             # A long monologue is cleaned in sentence-aligned pieces so each call stays well inside the context window.
             parts, fell_back = [], False
@@ -1015,6 +1037,7 @@ class Transformer:
             return ""
         if self.llm is None or not system_prompt:
             return apply_profanity_filter(raw_text.strip(), self.profanity_filter)
+        self._use_adapter(False)
         text = apply_spoken_domains(raw_text).strip()
         tone = label.startswith(("tone_", "style_")) or label in TONE_LABELS
         if tone:

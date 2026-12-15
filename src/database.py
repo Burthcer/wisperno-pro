@@ -148,6 +148,21 @@ _TONE_RULES = (
     "6b. NEVER output profanity or swear words. Rephrase them in neutral wording (\"this shit is broken\" -> \"this is broken\", \"so fucking weird\" -> \"so strange\"). Keep the meaning and the strength of the opinion.\n"
     "7. Output ONLY the rewritten text - no quotes, headers, labels or commentary.\n\n"
 )
+# Appended to the tone prompts (and Grammar Correct's) in v1.12: models left real mistakes in ("I seen", "he buyed") and
+# sometimes swapped "he" for "I". Kept as a suffix so an untouched older prompt can be recognised and upgraded.
+_TONE_FIX_SUFFIX = (
+    "\n\nFIX FIRST: correct every wrong word form and spelling before rewriting (\"he buyed\" -> \"he bought\", "
+    "\"he go to the store\" -> \"he goes to the store\", \"we has\" -> \"we have\", \"they was\" -> \"they were\", "
+    "\"their going\" -> \"they're going\"). Never change who is speaking or who is meant: I, you, he, she, they and we "
+    "stay exactly as they are."
+)
+_GRAMMAR_FIX_SUFFIX = (
+    "\nFix EVERY error, however small: wrong verb forms (\"he buyed\" -> \"he bought\", \"she dont\" -> \"she doesn't\", "
+    "\"we has\" -> \"we have\", \"they was\" -> \"they were\", \"I seen\" -> \"I saw\", \"will of replied\" -> "
+    "\"will have replied\"), mixed-up words (their/there/they're, its/it's, your/you're, then/than), missing "
+    "apostrophes, spelling, punctuation and capitalization. Leave slang such as \"gonna\" and \"kinda\" as written. "
+    "Never leave an error in just because the sentence is understandable."
+)
 _TONE_TRANSFORMS = [
     {
         "id": "tone_polite", "title": "Polite", "shortcut": "", "sort_order": 5,
@@ -306,6 +321,11 @@ DEFAULT_TRANSFORMS = [
         ),
     },
 ]
+for _t in _TONE_TRANSFORMS:
+    _t["system_prompt"] += _TONE_FIX_SUFFIX
+for _t in DEFAULT_TRANSFORMS:
+    if _t["id"] == "grammar_correct":
+        _t["system_prompt"] += _GRAMMAR_FIX_SUFFIX
 DEFAULT_TRANSFORMS += _TONE_TRANSFORMS  # the four tone transforms ship by default too (Reset to defaults restores them)
 
 
@@ -695,6 +715,23 @@ class WispernoDB:
             logger.info("Added list-formatting rules to the default Polish transform prompt.")
         self.set_setting(flag, "true")
         return updated
+
+    def upgrade_transform_prompts_v112(self) -> bool:
+        """v1.12, once: the Grammar Correct and tone prompts gain the 'fix first' rules. Only a prompt that is still the
+        untouched default of the version before is replaced; one you edited is left alone."""
+        if self.get_setting("transform_prompts_v112"):
+            return False
+        upgraded = False
+        for t in DEFAULT_TRANSFORMS:
+            suffix = _GRAMMAR_FIX_SUFFIX if t["id"] == "grammar_correct" else _TONE_FIX_SUFFIX if t["id"].startswith("tone_") else ""
+            row = self.get_transform(t["id"]) if suffix else None
+            if row and row["system_prompt"] == t["system_prompt"][: -len(suffix)]:
+                self.update_transform(t["id"], system_prompt=t["system_prompt"])
+                upgraded = True
+        self.set_setting("transform_prompts_v112", "1")
+        if upgraded:
+            logger.info("Upgraded the Grammar Correct and tone prompts (v1.12).")
+        return upgraded
 
     def upgrade_transforms_v18(self) -> None:
         """v1.8, once: an untouched old Polish prompt becomes the new one, and the old plain Polite / Professional /
