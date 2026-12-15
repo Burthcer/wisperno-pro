@@ -38,7 +38,9 @@ $code = ..\..\.venv\Scripts\python.exe ..\phone_link\tests\emulator_pairing.py
 
 Without the `pairing` argument the tests are skipped, not passed. They cover: a full round trip, pairing
 by pasted code, laptop off then Retry, the connection cut mid-sentence, the app screen, the voice
-keyboard, and the bubble (cancel, then typing through accessibility).
+keyboard, the bubble (cancel, then typing through accessibility), re-transcribe, and the on/off switch
+with the panel and snooze. With a real phone plugged in too, set `ANDROID_SERIAL` to the emulator
+first, or the tests run on the phone as well and wipe its history.
 
 ## Things that bite
 

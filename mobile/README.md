@@ -12,7 +12,7 @@ Phone (Wisperno app)  ──Tailscale + AES-256-GCM──►  Wisperno Pro (Phon
 | `SETUP.md` | Step-by-step setup for a non-programmer. Start here. |
 | `phone_link/` | The server (pairing, encryption, clean-up). The PC app runs it (`src/phone_service.py`); it also runs on its own. |
 | `android/` | The phone app (Kotlin, Android 8+, targets Android 15). `android/BUILDING.md` builds it, `android/EMULATOR.md` tests it. |
-| `pc_provision/` | How phone dictations show in the PC app's History (off by default), and the reader's tests. |
+| `pc_provision/` | How phone dictations show on the PC app's Phone page, and the reader's tests. |
 | `screenshots/` | Every screen, from an Android 15 emulator. |
 
 ## Security in one paragraph
@@ -43,9 +43,9 @@ A real phone adds its network round trip: a ping from this laptop to the phone t
 ```
 python -m unittest discover -s mobile/phone_link/tests      # laptop side (16; one needs a real model and is skipped)
 python -m unittest discover -s mobile/pc_provision/tests    # phone-dictation reader (3)
-python tests/run_all.py                                     # the PC app, including the History view
-cd mobile/android && gradlew testDebugUnitTest              # phone protocol vs the real laptop server (7)
-cd mobile/android && gradlew connectedDebugAndroidTest      # 7 end-to-end tests on an emulator (EMULATOR.md)
+python tests/run_all.py                                     # the PC app, including the Phone page
+cd mobile/android && gradlew testDebugUnitTest              # history, and the protocol vs the real laptop server (10)
+cd mobile/android && gradlew connectedDebugAndroidTest      # 9 end-to-end tests on an emulator (EMULATOR.md)
 ```
 
 The Python tests use Phone Link's extra packages from `phone_link/.deps`, which
