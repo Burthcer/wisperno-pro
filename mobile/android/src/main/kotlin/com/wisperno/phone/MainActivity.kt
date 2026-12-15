@@ -33,12 +33,13 @@ interface Page {
 /** One permission or switch-on the app needs, shown on Home until done and always under Settings. */
 class SetupStep(val title: String, val detail: String, val ok: Boolean, val action: String?, val essential: Boolean, val run: () -> Unit)
 
-/** The app: the on/off switch on top, Home / History / Settings below. */
+/** The app: the on/off switch on top, Home / History / Transforms / Settings below. */
 class MainActivity : ComponentActivity() {
     lateinit var prefs: Prefs
         private set
     private lateinit var home: HomePage
     private lateinit var history: HistoryPage
+    private lateinit var transforms: TransformsPage
     private lateinit var settings: SettingsPage
     private lateinit var pages: List<Page>
     private lateinit var nav: NavBar
@@ -50,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private val laptopChanged: () -> Unit = { home.paintStatus(); settings.paintStatus() }
     private val bubbleChanged: () -> Unit = { paintHeader(); home.refresh() }
     private val historyChanged: () -> Unit = { runOnUiThread { history.refresh() } }
+    private val transformsChanged: () -> Unit = { home.refresh(); transforms.refresh() }
     private val back = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() = show(TAB_HOME)
     }
@@ -65,8 +67,8 @@ class MainActivity : ComponentActivity() {
             insets
         }
         root.addView(header())
-        home = HomePage(this); history = HistoryPage(this); settings = SettingsPage(this)
-        pages = listOf(home, history, settings)
+        home = HomePage(this); history = HistoryPage(this); transforms = TransformsPage(this); settings = SettingsPage(this)
+        pages = listOf(home, history, transforms, settings)
         val holder = FrameLayout(this)
         pages.forEachIndexed { i, p ->
             p.view.visibility = if (i == 0) View.VISIBLE else View.GONE
@@ -74,7 +76,7 @@ class MainActivity : ComponentActivity() {
         }
         root.addView(holder, Ui.lp(h = 0, weight = 1f))
         nav = NavBar(this, listOf(
-            R.drawable.ic_home to "Home", R.drawable.ic_history to "History", R.drawable.ic_settings to "Settings",
+            R.drawable.ic_home to "Home", R.drawable.ic_history to "History", R.drawable.ic_wand to "Transforms", R.drawable.ic_settings to "Settings",
         )) { show(it) }
         root.addView(nav.view)
         setContentView(root)
@@ -96,6 +98,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         BubbleService.listeners.add(bubbleChanged)
         History.listeners.add(historyChanged)
+        Transforms.listeners.add(transformsChanged)
         Laptop.listen(laptopChanged)
         Laptop.watch(this)
         Laptop.check(this)
@@ -107,6 +110,7 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         BubbleService.listeners.remove(bubbleChanged)
         History.listeners.remove(historyChanged)
+        Transforms.listeners.remove(transformsChanged)
         Laptop.forget(laptopChanged)
         BubbleService.appInFront = false
         super.onPause()
@@ -282,7 +286,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val TAB_HOME = 0
         const val TAB_HISTORY = 1
-        const val TAB_SETTINGS = 2
+        const val TAB_TRANSFORMS = 2
+        const val TAB_SETTINGS = 3
         const val EXTRA_TAB = "tab"
         private const val REQ_MIC = 2
         private const val REQ_NOTIFY = 3

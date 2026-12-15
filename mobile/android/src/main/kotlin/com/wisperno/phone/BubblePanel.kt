@@ -11,6 +11,7 @@ class BubblePanel(c: Context, actions: Actions) {
         fun turnOff()
         fun snooze(until: Long)
         fun retry()
+        fun rewrite(transform: Transform)
         fun open(tab: Int)
     }
 
@@ -47,9 +48,15 @@ class BubblePanel(c: Context, actions: Actions) {
         handle = top
         view.addView(top)
 
-        view.addView(Ui.segmented(c, listOf("clean" to "Clean", "polish" to "AI polish", "raw" to "Raw"), prefs.mode) {
-            prefs.mode = it
-        }, Ui.lp(top = d(12)))
+        view.addView(Ui.text(c, "Write my speech as", 12f, Ui.MUTED), Ui.lp(top = d(12)))
+        view.addView(StylePicker.build(c), Ui.lp(top = d(6)))
+
+        val transforms = Transforms.all(c)
+        if (transforms.isNotEmpty()) {
+            view.addView(Ui.text(c, "Rewrite what's in the box", 12f, Ui.MUTED), Ui.lp(top = d(12)))
+            view.addView(StylePicker.chipRow(c, transforms) { actions.rewrite(it) }
+                .apply { contentDescription = "Rewrite what's in the box" }, Ui.lp(top = d(6)))
+        }
 
         view.addView(Ui.text(c, "Snooze the bubble", 12f, Ui.MUTED), Ui.lp(top = d(12)))
         val chips = Ui.horizontal(c)

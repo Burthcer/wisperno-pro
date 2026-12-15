@@ -44,11 +44,11 @@ class Prefs(context: Context) {
         set(v) {
             sp.edit {
                 if (v == null) {
-                    listOf("laptop", "hosts", "port", "device", "key", "lastHost", "paired").forEach { remove(it) }
+                    listOf("laptop", "hosts", "port", "device", "key", "lastHost", "paired", "transforms", "transformsRev").forEach { remove(it) }
                 } else {
                     putString("laptop", v.laptopName).putString("hosts", v.hosts.joinToString("\n"))
                         .putInt("port", v.port).putString("device", v.deviceId).putString("key", wrap(v.key))
-                        .remove("lastHost").putBoolean("paired", false)
+                        .remove("lastHost").remove("transformsRev").putBoolean("paired", false)
                 }
             }
         }
@@ -68,10 +68,19 @@ class Prefs(context: Context) {
 
     // --- settings --------------------------------------------------------------------------------------------
 
-    /** "clean" (tidy up, offline rules), "polish" (laptop's AI clean-up when it has room), "raw". */
+    /** "clean" (tidy up, offline rules), "polish" (laptop's AI clean-up when it has room), "raw", or "x:<transform id>". */
     var mode: String
         get() = sp.getString("mode", "clean")!!
         set(v) = sp.edit {putString("mode", v)}
+
+    /** The laptop's transforms as JSON, and which version of the list that is. */
+    var transforms: String
+        get() = sp.getString("transforms", "[]")!!
+        set(v) = sp.edit {putString("transforms", v)}
+
+    var transformsRev: String
+        get() = sp.getString("transformsRev", "")!!
+        set(v) = sp.edit {putString("transformsRev", v)}
 
     var keepOnLaptop: Boolean
         get() = sp.getBoolean("keepOnLaptop", true)

@@ -4,12 +4,16 @@ import android.Manifest
 import android.app.UiAutomation
 import android.content.Intent
 import android.os.ParcelFileDescriptor
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.Configurator
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import com.wisperno.phone.link.PairingInfo
 import org.junit.After
@@ -190,6 +194,97 @@ class EndToEndTest {
     private fun openApp() = app.startActivity(Intent(app, MainActivity::class.java)
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
 
+    // --- transforms -----------------------------------------------------------------------------------------------
+    // The test laptop's "AI" (emulator_server.py) shouts whatever it rewrites.
+
+    private fun fetchTransforms(): List<Transform> {
+        val until = System.currentTimeMillis() + 20_000
+        while (Transforms.all(app).isEmpty() && System.currentTimeMillis() < until) {
+            instr.runOnMainSync { Laptop.check(app) }
+            Thread.sleep(500)
+        }
+        return Transforms.all(app)
+    }
+
+    private fun shouted(text: String) = text == text.uppercase() && spoken.matcher(text).matches()
+
+    /** Scrolls the page (or dialog) down until [what] shows up. */
+    private fun scrollTo(what: BySelector): UiObject2 {
+        repeat(8) {
+            device.wait(Until.findObject(what), 1500)?.let { return it }
+            device.findObject(By.scrollable(true))?.scroll(Direction.DOWN, 0.7f)
+        }
+        return requireNotNull(device.findObject(what)) { "never saw $what" }
+    }
+
+    @Test fun theLaptopsTransformsArriveAndOneWritesTheDictation() {
+        val ids = fetchTransforms().map { it.id }
+        assertTrue("got $ids", ids.containsAll(listOf("polish", "prompt_engineer", "code_fix", "grammar_correct", "ai_relay",
+            "tone_polite", "tone_professional", "tone_casual", "tone_concise", "style_emojify")))
+        prefs.mode = "x:tone_casual"
+        val heard = dictate()
+        assertTrue("got: ${heard.text} ${heard.messages}", shouted(heard.text))
+    }
+
+    @Test fun addEditAndDeleteATransform() {
+        fetchTransforms()
+        app.startActivity(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_TRANSFORMS)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        val save = By.text(Pattern.compile("(?i)save"))
+        val delete = By.text(Pattern.compile("(?i)delete"))
+        fun names() = Transforms.all(app).map { it.name }
+        fun await(what: String, ok: () -> Boolean) {
+            val until = System.currentTimeMillis() + 15_000
+            while (!ok() && System.currentTimeMillis() < until) Thread.sleep(200)
+            assertTrue("$what: ${names()}", ok())
+        }
+
+        device.wait(Until.findObject(By.text("+ New transform")), 10_000).click()
+        device.wait(Until.findObject(By.desc("Transform name")), 5_000).text = "Pirate"
+        device.findObject(By.desc("Transform instruction")).text = "Talk like a pirate."
+        device.findObject(save).click()
+        await("added") { "Pirate" in names() }
+
+        scrollTo(By.desc("Edit Pirate")).click()
+        device.wait(Until.findObject(By.desc("Transform name")), 5_000).text = "Sailor"
+        device.findObject(save).click()
+        await("renamed") { "Sailor" in names() && "Pirate" !in names() }
+
+        scrollTo(By.desc("Edit Sailor")).click()
+        device.wait(Until.findObject(delete), 5_000).click()
+        device.wait(Until.findObject(By.text("It's removed from your laptop too.")), 5_000)
+        device.findObject(delete).click()
+        await("deleted") { "Sailor" !in names() }
+    }
+
+    @Test fun selectedTextFromAnyAppIsRewritten() {
+        fetchTransforms()
+        val menu = app.packageManager.queryIntentActivities(Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain"), 0)
+        assertTrue("in the selection menu", menu.any { it.activityInfo.name == RewriteActivity::class.java.name })
+        val intent = Intent(Intent.ACTION_PROCESS_TEXT).setClass(app, RewriteActivity::class.java).setType("text/plain")
+            .putExtra(Intent.EXTRA_PROCESS_TEXT, "hello there")
+        ActivityScenario.launchActivityForResult<RewriteActivity>(intent).use { screen ->
+            scrollTo(By.text("Casual")).click()
+            assertEquals("HELLO THERE", screen.result.resultData.getStringExtra(Intent.EXTRA_PROCESS_TEXT))
+        }
+    }
+
+    @Test fun aHistoryItemCanBeRewritten() {
+        fetchTransforms()
+        dictate()
+        app.startActivity(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_HISTORY)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        device.wait(Until.findObject(By.desc("Transform")), 10_000).click()
+        val casual = By.text("Casual")
+        device.wait(Until.findObject(By.text("Rewrite with")), 5_000)
+        scrollTo(casual).click()
+        val until = System.currentTimeMillis() + 20_000
+        while (!shouted(History(app).all().first().text) && System.currentTimeMillis() < until) Thread.sleep(200)
+        val item = History(app).all().first()
+        assertTrue("got: ${item.text}", shouted(item.text))
+        assertTrue("what was said is kept", item.raw.isNotEmpty() && !shouted(item.raw))
+    }
+
     // --- pairing ------------------------------------------------------------------------------------------------
 
     @Test fun pairingByPastedCode() {
@@ -246,6 +341,7 @@ class EndToEndTest {
             val deadline = System.currentTimeMillis() + 15_000
             while (WisperA11yService.instance == null && System.currentTimeMillis() < deadline) Thread.sleep(200)
             assertNotNull("accessibility service connected", WisperA11yService.instance)
+            fetchTransforms()
             openTextBox(bubble = true)
             val bubble = device.wait(Until.findObject(By.desc("Wisperno dictate")), 10_000)
             assertNotNull("bubble is on screen", bubble)
@@ -263,6 +359,18 @@ class EndToEndTest {
             Thread.sleep(4800)
             device.findObject(By.desc("Wisperno dictate")).click()
             assertNotNull("text in the box", device.wait(Until.findObject(By.desc("Test text box").text(spoken)), 60_000))
+
+            // hold the bubble, pick a transform: what's in the box is rewritten
+            Thread.sleep(2000)
+            val at = device.findObject(By.desc("Wisperno dictate")).visibleBounds
+            device.swipe(at.centerX(), at.centerY(), at.centerX(), at.centerY(), 160)
+            val row = device.wait(Until.findObject(By.desc("Rewrite what's in the box")), 5_000)
+            assertNotNull("rewrite row", row)
+            val casual = row.findObject(By.text("Casual")) ?: row.scrollUntil(Direction.RIGHT, Until.findObject(By.text("Casual")))
+            casual.click()
+            val rewritten = device.wait(Until.findObject(By.desc("Test text box")
+                .text(Pattern.compile("(?s)[^a-z]*MEETING NOTES[^a-z]*"))), 30_000)
+            assertNotNull("rewritten: ${device.findObject(By.desc("Test text box"))?.text}", rewritten)
         } finally {
             run("settings delete secure enabled_accessibility_services")
         }

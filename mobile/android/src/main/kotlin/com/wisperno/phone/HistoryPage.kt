@@ -33,6 +33,7 @@ class HistoryPage(private val app: MainActivity) : Page {
     private var items: List<History.Item> = emptyList()
     private val open = HashSet<Long>()
     private val history get() = History(app)
+    private val rewritingNow = HashSet<Long>()
 
     private fun d(v: Int) = Ui.dp(app, v)
 
@@ -137,6 +138,12 @@ class HistoryPage(private val app: MainActivity) : Page {
             }
             actions.addView(redo)
         }
+        val rewriting = item.time in rewritingNow
+        val wand = action(R.drawable.ic_wand, "Transform", if (rewriting) Ui.LIME else Ui.PILL_TEXT) { pickTransform(item) }
+        if (rewriting) ObjectAnimator.ofFloat(wand, View.ALPHA, 1f, 0.3f).apply {
+            duration = 450; repeatCount = ObjectAnimator.INFINITE; repeatMode = ObjectAnimator.REVERSE; start()
+        }
+        actions.addView(wand)
         actions.addView(action(R.drawable.ic_pin, if (item.pinned) "Unpin" else "Pin", if (item.pinned) Ui.PERIWINKLE else Ui.PILL_TEXT) {
             history.update(item.time, app.prefs.keepRecordings) { it.copy(pinned = !it.pinned) }
         })
@@ -174,6 +181,30 @@ class HistoryPage(private val app: MainActivity) : Page {
             refresh()
         }
         refresh()
+    }
+
+    private fun pickTransform(item: History.Item) {
+        val choices = Transforms.all(app)
+        if (choices.isEmpty()) {
+            Toast.makeText(app, "No transforms yet. Open this with your laptop on.", Toast.LENGTH_LONG).show()
+            return
+        }
+        AlertDialog.Builder(app, R.style.DialogTheme)
+            .setTitle("Rewrite with")
+            .setItems(choices.map { it.name }.toTypedArray()) { _, which ->
+                if (!rewritingNow.add(item.time)) return@setItems
+                refresh()
+                Transforms.rewrite(app, item.text, choices[which].id) { out, error ->
+                    rewritingNow.remove(item.time)
+                    if (out != null) {
+                        // what you actually said stays under "As heard"
+                        history.update(item.time, app.prefs.keepRecordings) { it.copy(text = out, raw = it.raw.ifEmpty { it.text }) }
+                        app.copy(out, "New text copied")
+                    } else Toast.makeText(app, error, Toast.LENGTH_LONG).show()
+                    refresh()
+                }
+            }
+            .show()
     }
 
     private fun confirmDelete(item: History.Item, card: View) {

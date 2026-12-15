@@ -65,6 +65,7 @@ object Laptop {
                 prefs.lastHost = c.connectedHost
                 prefs.pairingConfirmed = true
                 set(when (w.str("engine")) { "ready" -> Status.READY; "loading" -> Status.LOADING; else -> Status.ASLEEP })
+                try { Transforms.sync(app, c, w) } catch (_: Exception) {} // the next check tries again
             } catch (e: LinkException) {
                 set(Status.REFUSED, e.message ?: "The laptop refused this phone.")
             } catch (e: Exception) {

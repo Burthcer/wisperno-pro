@@ -4,7 +4,7 @@ You talk into your phone, your laptop writes it up with Wisperno's Whisper, and 
 on your phone in whatever app you're typing in. Your voice goes only to your own laptop, over
 Tailscale, encrypted with a key that only your phone and your laptop have.
 
-**You need:** the laptop on with **Wisperno Pro** running (version 1.10.0 or newer), and Tailscale on both
+**You need:** the laptop on with **Wisperno Pro** running (version 1.11.0 or newer), and Tailscale on both
 devices (same account).
 
 ---
@@ -22,7 +22,7 @@ That's all. It stays on every time Wisperno Pro runs.
 
 1. **Tailscale:** install Tailscale from the Play Store, sign in with the same account as the
    laptop, and switch it on.
-2. **Install the app:** copy `Wisperno-Phone-0.3.0.apk` to the phone (Google Drive, Quick Share
+2. **Install the app:** copy `Wisperno-Phone-0.4.0.apk` to the phone (Google Drive, Quick Share
    or a USB cable) and tap it.
    - If asked, allow **Install unknown apps** for the app you opened it from (Files, Drive...).
    - If Play Protect warns about an unknown app, tap **More details → Install anyway**. It's
@@ -64,7 +64,7 @@ That's all. It stays on every time Wisperno Pro runs.
 | Three dots | Your laptop is writing it |
 | Lime tick | Typed |
 | Drag | Move it; it tucks against the nearest edge |
-| Hold, then let go | A panel: on/off, Clean / AI polish / Raw, snooze, History, Settings. Drag it by its top. |
+| Hold, then let go | A panel: on/off, how to write your speech, **rewrite what's in the box**, snooze, History, Settings. Drag it by its top. |
 
 **Turning it off or snoozing it**
 - **Off:** the switch at the top of the app, the switch in the bubble's panel, **Turn off** in the
@@ -74,10 +74,29 @@ That's all. It stays on every time Wisperno Pro runs.
 
 ---
 
+## Transforms
+
+Everything on the laptop's **Transforms** page is on your phone too (Polish, Prompt Engineer, Detailed Code
+Fix Prompt, Grammar Correct, AI Relay, Polite, Professional, Casual, Concise, your own ones, and Emojify).
+They use the laptop's AI.
+
+- **Write what you say with one:** tap it under **Write it as** on Home, on the keyboard's chip, in the
+  bubble's panel, or on the **Transforms** tab. Tap it again to go back to Clean.
+- **Rewrite text that's already typed:** select it in any app, open the menu that appears (on some phones
+  it's behind **⋮**) and choose **Wisperno**, then pick one. Or hold the bubble and pick one under
+  **Rewrite what's in the box** (needs **Wisperno typing** on; with nothing selected it rewrites the whole box).
+- **From History:** the sparkle button rewrites an old dictation. What you said stays under **As heard**.
+- **Add your own:** **Transforms** tab → **+ New transform**, give it a name and say what it should do.
+  It appears on the laptop too, and the other way round. **Edit** changes one; your own ones can be deleted.
+  (The built-in ones can be edited; **Reset to defaults** on the laptop puts them back.)
+
+The first time, open Wisperno with the laptop on so the list can arrive. If you turned on **Wisperno
+typing** before this version, it stays on.
+
 ## Everyday use
 
 - Laptop on with Wisperno Pro running, Tailscale on (both). That's it.
-- **Clean / AI polish / Raw** (on Home, on the keyboard's chip, or in the bubble's panel): Clean
+- **Clean / AI polish / Raw** (next to the transforms, under **Write it as**): Clean
   removes ums and repeats and fixes punctuation, like the PC app. Raw is exactly what Whisper heard.
 - **AI polish** uses the same AI as your PC dictation.
 - **If the connection drops while you're talking**, your words are kept: it reconnects and sends them
@@ -110,4 +129,4 @@ That's all. It stays on every time Wisperno Pro runs.
 
 `mobile\phone_link\Start Phone Link.bat` does the same job on its own (it opens a browser page with the
 QR code). Use one or the other, not both at once. With the PC app also open, that window has no room for
-AI polish.
+AI polish or transforms. Adding or changing transforms from the phone needs the PC app.

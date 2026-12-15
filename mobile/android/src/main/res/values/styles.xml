@@ -12,6 +12,12 @@
     <style name="ScanTheme" parent="AppTheme">
         <item name="android:windowBackground">@android:color/black</item>
     </style>
+    <style name="PickerTheme" parent="@android:style/Theme.Material.Dialog">
+        <item name="android:colorBackground">@color/card</item>
+        <item name="android:colorBackgroundFloating">@color/card</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowMinWidthMinor">85%</item>
+    </style>
     <style name="DialogTheme" parent="@android:style/Theme.Material.Dialog.Alert">
         <item name="android:colorBackgroundFloating">@color/card</item>
         <item name="android:colorAccent">@color/periwinkle</item>

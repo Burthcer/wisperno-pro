@@ -16,7 +16,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 /**
  * Lets the floating bubble type into whatever box you are in.
  * It only remembers which app is in front (to pick chat or normal style) and only acts when a
- * bubble dictation finishes. It never reads, logs or stores screen content.
+ * bubble dictation finishes, or when you tap a rewrite in the bubble's panel: then it reads the box
+ * you're in so the laptop can rewrite it. It never logs or stores screen content.
  */
 class WisperA11yService : AccessibilityService() {
     override fun onServiceConnected() { instance = this }
@@ -26,6 +27,39 @@ class WisperA11yService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         val pkg = event?.packageName?.toString() ?: return
         if (pkg != packageName && pkg != "com.android.systemui") frontApp = pkg
+    }
+
+    /** What a rewrite works on: the selected part of the focused box, or all of it. */
+    class Target(val node: AccessibilityNodeInfo, private val whole: String, val from: Int, val to: Int) {
+        val text get() = whole.substring(from, to)
+        val before get() = whole.substring(0, from)
+        val after get() = whole.substring(to)
+        fun unchanged() = node.refresh() && node.text?.toString() == whole
+    }
+
+    fun target(): Target? {
+        val node = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return null
+        if (!node.isEditable || node.isPassword || node.isShowingHintText) return null
+        val whole = node.text?.toString() ?: return null
+        var from = minOf(node.textSelectionStart, node.textSelectionEnd)
+        var to = maxOf(node.textSelectionStart, node.textSelectionEnd)
+        if (from < 0 || to > whole.length || from == to) { from = 0; to = whole.length }
+        return if (whole.substring(from, to).isBlank()) null else Target(node, whole, from, to)
+    }
+
+    /** Puts [text] where [target] was. False if the box has changed or won't take it. */
+    fun replace(target: Target, text: String): Boolean {
+        if (!target.unchanged()) return false
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, target.before + text + target.after)
+        }
+        if (!target.node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false
+        val at = target.from + text.length
+        target.node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, at)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, at)
+        })
+        return true
     }
 
     /** Puts [text] at the cursor of the focused text box. Returns false if there isn't one. */
