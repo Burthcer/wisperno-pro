@@ -3,7 +3,7 @@ The phone link inside the PC app: the Wisperno Android app dictates through the 
 
 It is mobile/phone_link's server (same pairing, encryption and Tailscale-only rules) running on its own
 thread, with this app's Whisper and LLM instead of a second copy of them. Off until switched on in the
-Phone tab. Phone dictations are not added to this PC's History (see src/phone_source.py).
+Phone tab. Phone dictations are not added to this PC's History: the Phone tab lists them (src/phone_source.py).
 """
 
 import asyncio
@@ -183,8 +183,9 @@ class PhoneService(QObject):
     def _keep(self, device_name: str, target_app: str, result: Dict) -> None:
         import phone_history
 
-        phone_history.add(device_name, target_app, result)
-        self.engine.history_added.emit({})  # History redraws (it shows these only if asked to)
+        row_id = phone_history.add(device_name, target_app, result)
+        phone_history.save_audio(row_id, result.get("pcm", b""), self.engine.config.keep_recent_recordings)
+        self.engine.history_added.emit({})  # the Phone tab redraws
 
     # --- pairing ---------------------------------------------------------------------------------------------
 

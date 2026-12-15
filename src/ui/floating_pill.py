@@ -122,6 +122,7 @@ class FloatingPill(QWidget):
     dashboard_requested = Signal()
     cycle_mode_requested = Signal()
     hide_pill_requested = Signal()
+    snooze_requested = Signal(int)  # minutes
     quit_requested = Signal()
     toggle_dictation_requested = Signal()   # click on the idle pill (when set to "dictate")
     finish_dictation_requested = Signal()   # the check while recording
@@ -807,6 +808,9 @@ class FloatingPill(QWidget):
         if self.has_custom_position():
             menu.addAction("Reset Pill Position", self.position_reset_requested.emit)
         menu.addSeparator()
+        snooze = menu.addMenu("Snooze Pill")
+        for label, minutes in (("15 minutes", 15), ("1 hour", 60), ("4 hours", 240)):
+            snooze.addAction(label, lambda m=minutes: self.snooze_requested.emit(m))
         menu.addAction("Hide Pill", self.hide_pill_requested.emit)
         menu.addAction(f"Quit {APP_NAME} Completely", self.quit_requested.emit)
         menu.exec(event.globalPos())

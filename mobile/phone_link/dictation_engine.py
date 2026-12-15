@@ -240,7 +240,7 @@ class DictationEngine:
             pcm = pcm[:-1]
         return np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
 
-    def process(self, pcm: bytes, mode: str = "clean", style: str = "default") -> Dict:
+    def process(self, pcm: bytes, mode: str = "clean", style: str = "default", careful: bool = False) -> Dict:
         """mode: 'clean' (fast rules), 'polish' (AI when there's room, else rules), 'raw' (Whisper only)."""
         t0 = time.perf_counter()
         audio = self.pcm16_to_float(pcm)
@@ -251,7 +251,7 @@ class DictationEngine:
             if seconds < self.config.audio.min_duration_sec:
                 return {"text": "", "raw": "", "seconds": seconds, "stt_ms": 0, "total_ms": 0, "cleanup": "none"}
             t_stt = time.perf_counter()
-            raw = self._transcriber.transcribe(audio) or ""
+            raw = (self._transcriber.transcribe(audio, careful=True) if careful else self._transcriber.transcribe(audio)) or ""
             stt_ms = (time.perf_counter() - t_stt) * 1000
             text, cleanup = self._clean(raw, mode, style)
         total_ms = (time.perf_counter() - t0) * 1000

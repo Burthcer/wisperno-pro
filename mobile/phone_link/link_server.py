@@ -151,7 +151,7 @@ class PhoneLinkServer:
                 audio.clear()
                 job = {"id": str(msg.get("id", ""))[:64], "mode": msg.get("mode", "clean"),
                        "style": msg.get("style", "default"), "keep_on_pc": bool(msg.get("keep_on_pc", False)),
-                       "app": str(msg.get("app", ""))[:120], "t0": time.perf_counter()}
+                       "app": str(msg.get("app", ""))[:120], "careful": bool(msg.get("careful", False)), "t0": time.perf_counter()}
                 if not self.engine.ready:
                     writer.write(with_length(session.seal_json({"op": "status", "engine": self.engine.status()})))
                 loop.run_in_executor(self._pool, self.engine.prepare, job["mode"])  # load while you talk
@@ -166,7 +166,8 @@ class PhoneLinkServer:
                 current, job = job, None
                 try:
                     await loop.run_in_executor(self._pool, self.engine.refresh_pc_data)
-                    result = await loop.run_in_executor(self._pool, self.engine.process, pcm, current["mode"], current["style"])
+                    args = (pcm, current["mode"], current["style"]) + ((True,) if current["careful"] else ())
+                    result = await loop.run_in_executor(self._pool, self.engine.process, *args)
                 except Exception as e:
                     writer.write(with_length(session.seal_json({"op": "error", "id": current["id"], "message": str(e)[:200]})))
                     await writer.drain()
@@ -182,7 +183,7 @@ class PhoneLinkServer:
                          f"after you stopped ({how}).")
                 if current["keep_on_pc"] and result.get("text") and self.history_writer:
                     try:
-                        self.history_writer(device.name, current["app"], result)
+                        self.history_writer(device.name, current["app"], {**result, "pcm": pcm})
                     except Exception as e:
                         self.log(f"  Couldn't keep a copy on the laptop: {e}")
             elif op == "bye":

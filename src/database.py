@@ -490,6 +490,12 @@ class WispernoDB:
                 (raw_transcript, polished_transcript, len(polished_transcript.split()), history_id),
             )
 
+    def saved_ids(self) -> list:
+        """Pinned and favourite entries: their audio is kept for re-transcribing."""
+        with self._cursor() as cur:
+            cur.execute("SELECT id FROM history WHERE is_pinned = 1 OR is_favorite = 1")
+            return [row[0] for row in cur.fetchall()]
+
     def toggle_favorite(self, history_id: int) -> None:
         with self._cursor() as cur:
             cur.execute("UPDATE history SET is_favorite = 1 - is_favorite WHERE id = ?", (history_id,))
