@@ -11,7 +11,8 @@ import java.util.concurrent.CopyOnWriteArraySet
  * for re-transcribing, is kept only for the newest few and for pinned and favourite ones.
  */
 class History(private val dir: File) {
-    constructor(context: Context) : this(context.applicationContext.filesDir)
+    private var context: Context? = null
+    constructor(context: Context) : this(context.applicationContext.filesDir) { this.context = context.applicationContext }
 
     data class Item(
         /** When it was said, in ms. Also its id and the name of its recording. */
@@ -27,6 +28,9 @@ class History(private val dir: File) {
     fun audio(time: Long) = File(recordings, "$time.pcm")
 
     fun all(): List<Item> = synchronized(LOCK) { read().sortedWith(compareByDescending<Item> { it.pinned }.thenByDescending { it.time }) }
+
+    /** What the bubble's panel shows: everything pinned, then your newest three. */
+    fun forPanel(): List<Item> = all().let { list -> list.filter { it.pinned } + list.filter { !it.pinned }.take(3) }
 
     fun add(item: Item, pcm: ByteArray? = null, keepAudio: Int = 0) = change {
         if (keepAudio > 0 && pcm != null && pcm.isNotEmpty()) {
@@ -65,6 +69,7 @@ class History(private val dir: File) {
             if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }
         }
         listeners.forEach { it() }
+        context?.let { Widgets.refresh(it) }
     }
 
     private fun read(): List<Item> = try {

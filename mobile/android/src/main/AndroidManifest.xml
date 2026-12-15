@@ -71,6 +71,20 @@
             </intent-filter>
         </service>
 
+        <receiver android:name=".ToggleWidget" android:exported="true" android:label="Wisperno on/off">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_toggle_info" />
+        </receiver>
+        <receiver android:name=".StyleWidget" android:exported="true" android:label="Wisperno: write it as">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_style_info" />
+        </receiver>
+        <receiver android:name=".HistoryWidget" android:exported="true" android:label="Wisperno: recent dictations">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_history_info" />
+        </receiver>
+        <receiver android:name=".WidgetActions" android:exported="false" />
+
         <service android:name=".BubbleService" android:exported="false"
             android:foregroundServiceType="microphone" />
 

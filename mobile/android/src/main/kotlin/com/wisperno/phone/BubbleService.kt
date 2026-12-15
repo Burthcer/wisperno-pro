@@ -116,7 +116,7 @@ class BubbleService : Service(), Dictation.Listener {
             }
         }
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return START_NOT_STICKY }
-        running = true
+        running = true; Widgets.refresh(this)
         Laptop.listen(showStatus)
         Laptop.watch(this)
         refresh()
@@ -162,6 +162,7 @@ class BubbleService : Service(), Dictation.Listener {
 
     override fun onDestroy() {
         running = false
+        Widgets.refresh(this)
         removeViews()
         handler.removeCallbacksAndMessages(null)
         Laptop.forget(showStatus)
@@ -363,6 +364,11 @@ class BubbleService : Service(), Dictation.Listener {
             closeMenu()
             // a moment for the app underneath to be the one in front again
             handler.postDelayed({ rewriteBox(transform) }, 250)
+        }
+        override fun copy(text: String) {
+            closeMenu()
+            (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Wisperno", text))
+            handler.postDelayed({ say("Copied.", 2000) }, 250) // after the panel has gone, which clears the label
         }
         override fun undo() {
             closeMenu()

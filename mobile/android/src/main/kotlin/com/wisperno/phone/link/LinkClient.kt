@@ -97,12 +97,14 @@ class LinkClient(
      * [careful] asks the laptop for its slower method (re-transcribe). [mode] "x:<id>" writes it with that
      * transform. Older laptops ignore both and do their usual clean-up.
      */
-    fun start(id: String, mode: String, style: String, keepOnPc: Boolean, app: String, careful: Boolean = false) {
+    fun start(id: String, mode: String, style: String, keepOnPc: Boolean, app: String, careful: Boolean = false,
+              profanity: String = "") {
         val transform = if (mode.startsWith("x:")) mode.substring(2) else ""
         val message = mutableMapOf<String, Any?>("op" to "start", "id" to id, "mode" to if (transform.isEmpty()) mode else "polish",
             "style" to style, "keep_on_pc" to keepOnPc, "app" to app)
         if (transform.isNotEmpty()) message["transform"] = transform
         if (careful) message["careful"] = true
+        if (profanity.isNotEmpty()) message["profanity"] = profanity // "soften", "mask" or "remove"; older laptops ignore it
         send(message)
     }
 

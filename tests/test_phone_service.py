@@ -148,6 +148,14 @@ def main():
     assert not tab.qr_label.pixmap().isNull() and tab._code.startswith("WPL1:")
     assert not qr_pixmap(code, 200).isNull()
 
+    # the phone's own swearing setting (optional field on the start message)
+    from mobile.phone_link.dictation_engine import DictationEngine as _E
+    angry = "what the fuck is this shit"
+    assert _E.swearing(angry, "") == angry and _E.swearing(angry, "keep") == angry
+    assert "fuck" not in _E.swearing(angry, "soften") and "shit" not in _E.swearing(angry, "soften")
+    assert _E.swearing(angry, "mask").startswith("what the f***")
+    assert _E.swearing(angry, "remove") == "What the is this" or "fuck" not in _E.swearing(angry, "remove")
+
     service.forget(device)
     assert service.paired_phones() == []
     service.stop()

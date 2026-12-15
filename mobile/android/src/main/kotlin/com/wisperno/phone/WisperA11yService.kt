@@ -108,11 +108,15 @@ class WisperA11yService : AccessibilityService() {
             return true
         }
 
-        // An empty box has no formatting to lose, and this leaves your clipboard alone (no "copied" pop-up).
-        if (existing.isEmpty() && write()) return true
-
-        // Otherwise paste: it keeps the app's own undo, formatting and cursor handling.
+        val copy = Prefs(this).copyDictation
         val clip = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        // Typed straight into the box: your clipboard is never touched (no "copied" pop-up, nothing in clipboard history).
+        if (write()) {
+            if (copy) clip.setPrimaryClip(ClipData.newPlainText("Wisperno", text))
+            return true
+        }
+
+        // The app wouldn't take typed text: paste it instead. That does use the clipboard, so your old one is put back.
         val saved = try { clip.primaryClip } catch (e: Exception) { null }
         val mine = ClipData.newPlainText("Wisperno", piece)
         if (Build.VERSION.SDK_INT >= 33) mine.description.extras = PersistableBundle().apply {
@@ -121,7 +125,7 @@ class WisperA11yService : AccessibilityService() {
         clip.setPrimaryClip(mine)
         if (node.performAction(AccessibilityNodeInfo.ACTION_PASTE)) {
             // give your old clipboard back once the app has taken the paste
-            Handler(Looper.getMainLooper()).postDelayed({
+            if (!copy) Handler(Looper.getMainLooper()).postDelayed({
                 try {
                     if (saved != null) clip.setPrimaryClip(saved)
                     else if (Build.VERSION.SDK_INT >= 28) clip.clearPrimaryClip()
@@ -129,7 +133,7 @@ class WisperA11yService : AccessibilityService() {
             }, 600)
             return true
         }
-        return write() // if this fails too, the text stays on the clipboard so you can paste it yourself
+        return false // the text is on the clipboard, so you can paste it yourself
     }
 
     companion object {

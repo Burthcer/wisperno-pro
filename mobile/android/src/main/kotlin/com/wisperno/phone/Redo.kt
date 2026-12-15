@@ -29,7 +29,8 @@ object Redo {
                 val pcm = history.audio(item.time).readBytes()
                 client.connect(prefs.lastHost)
                 prefs.lastHost = client.connectedHost
-                client.start(UUID.randomUUID().toString().take(12), prefs.mode, AppStyle.forPackage(item.app), false, item.app, careful = true)
+                client.start(UUID.randomUUID().toString().take(12), prefs.mode, AppStyle.forPackage(item.app), false, item.app, careful = true,
+                    profanity = prefs.swearing.takeIf { it != "keep" } ?: "")
                 var at = 0
                 while (at < pcm.size) {
                     val n = minOf(Recorder.CHUNK, pcm.size - at)

@@ -3,7 +3,6 @@ package com.wisperno.phone
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.wisperno.phone.link.LinkClient
@@ -143,7 +142,6 @@ object StylePicker {
         val box = Ui.vertical(c)
         val prefs = Prefs(c)
         fun paint() {
-            val scroll = (box.getChildAt(1) as? HorizontalScrollView)?.scrollX ?: 0
             box.removeAllViews()
             box.addView(Ui.segmented(c, listOf("clean" to "Clean", "polish" to "AI polish", "raw" to "Raw"), prefs.mode) {
                 prefs.mode = it; paint(); onPick()
@@ -151,24 +149,23 @@ object StylePicker {
             // "Polish" is what AI polish already does to speech; it is only offered for rewriting typed text.
             val items = Transforms.all(c).filter { it.id != "polish" }
             if (items.isEmpty()) return
-            box.addView(chipRow(c, items, on = { Transforms.PREFIX + it.id == prefs.mode }) {
+            box.addView(chipFlow(c, items, on = { Transforms.PREFIX + it.id == prefs.mode }) {
                 val mode = Transforms.PREFIX + it.id
                 prefs.mode = if (prefs.mode == mode) "clean" else mode
                 paint(); onPick()
-            }.also { row -> row.post { row.scrollX = scroll } }, Ui.lp(top = Ui.dp(c, 8)))
+            }, Ui.lp(top = Ui.dp(c, 10)))
         }
         paint()
         return box
     }
 
-    /** A sideways-scrolling row of transforms. */
-    fun chipRow(c: Context, items: List<Transform>, on: (Transform) -> Boolean = { false }, pick: (Transform) -> Unit): HorizontalScrollView {
-        val row = Ui.horizontal(c)
-        items.forEachIndexed { i, t ->
+    /** The transforms as chips in rows that wrap: all of them are visible, none needs sideways scrolling. */
+    fun chipFlow(c: Context, items: List<Transform>, on: (Transform) -> Boolean = { false }, pick: (Transform) -> Unit): FlowLayout {
+        val flow = FlowLayout(c)
+        items.forEach { t ->
             val star = if (Transforms.isFavourite(c, t.id)) "★ " else ""
-            val chip: TextView = Ui.chip(c, star + t.name, on = on(t)) { pick(t) }
-            row.addView(chip, Ui.lp(-2).apply { if (i > 0) marginStart = Ui.dp(c, 6) })
+            flow.addView(Ui.chip(c, star + t.name, on = on(t)) { pick(t) })
         }
-        return HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(row) }
+        return flow
     }
 }

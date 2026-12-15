@@ -72,6 +72,18 @@ class SettingsPage(private val app: MainActivity) : Page {
             if (fallback) "Uses the phone's offline speech recogniser. The audio stays on this phone."
             else "This phone has no offline speech recogniser. Your recording is kept so you can retry.",
             prefs.phoneFallback && fallback) { prefs.phoneFallback = it })
+        card.addView(Ui.switchRow(app, "Also copy dictation to the clipboard",
+            "Off: the text goes straight into the box and your clipboard is left alone. On: it's copied as well.",
+            prefs.copyDictation) { prefs.copyDictation = it })
+        card.addView(Ui.text(app, "Swearing", 15f, Ui.PAPER), Ui.lp(top = d(10)))
+        card.addView(Ui.segmented(app, listOf("keep" to "Keep", "soften" to "Soften", "mask" to "f***", "remove" to "Remove"),
+            prefs.swearing) { prefs.swearing = it; refresh() }, Ui.lp(top = d(8)))
+        card.addView(Ui.text(app, when (prefs.swearing) {
+            "soften" -> "Angry words become mild ones: “what the fuck” turns into “what on earth”."
+            "mask" -> "Swear words keep their first letter and the rest become stars."
+            "remove" -> "Swear words are left out."
+            else -> "Exactly as you said it."
+        }, 12.5f, Ui.MUTED), Ui.lp(top = d(6)))
         card.addView(Ui.switchRow(app, "Smart spacing", "Adds a space before your text when needed", prefs.smartSpacing) { prefs.smartSpacing = it })
         card.addView(Ui.switchRow(app, "Hold to talk on the keyboard", "Hold the mic while you speak, let go to send", prefs.holdToTalk) { prefs.holdToTalk = it })
         card.addView(Ui.switchRow(app, "Vibrate on start and stop", null, prefs.haptics) { prefs.haptics = it })
@@ -80,16 +92,16 @@ class SettingsPage(private val app: MainActivity) : Page {
 
     private fun speed(): View {
         val card = card("Speed and battery")
-        card.addView(Ui.text(app, "How often the bubble checks that the laptop is there", 15f, Ui.PAPER), Ui.lp(top = d(8)))
-        card.addView(Ui.segmented(app, listOf("quick" to "Every minute", "balanced" to "Every 5 min", "saver" to "Only when used"), prefs.checkMode) {
+        card.addView(Ui.text(app, "How often the bubble checks the laptop", 15f, Ui.PAPER), Ui.lp(top = d(8)))
+        card.addView(Ui.segmented(app, listOf("quick" to "Quick", "balanced" to "Balanced", "saver" to "Saver"), prefs.checkMode) {
             prefs.checkMode = it
             app.refreshBubble()
             refresh()
         }, Ui.lp(top = d(8)))
         card.addView(Ui.text(app, when (prefs.checkMode) {
-            "balanced" -> "Gentler on the battery. The green dot can be up to 5 minutes out of date."
-            "saver" -> "Best for the battery. The dot updates when you open the app, hold the bubble or dictate. Dictation itself is just as fast: it connects as you start talking."
-            else -> "The green dot is always up to date. Uses a little battery."
+            "balanced" -> "Checks every 5 minutes. Gentler on the battery; the green dot can be a few minutes out of date."
+            "saver" -> "Only checks when you open the app, hold the bubble or dictate. Best for the battery. Dictating is just as fast: it connects as you start talking."
+            else -> "Checks every minute, so the green dot is always up to date. Uses a little battery."
         }, 12.5f, Ui.MUTED), Ui.lp(top = d(6)))
         val ms = prefs.lastLatencyMs
         if (ms > 0) card.addView(Ui.text(app, "Last dictation: text back ${"%.1f".format(ms / 1000.0)} s after you stopped", 11.5f, Ui.MUTED)
