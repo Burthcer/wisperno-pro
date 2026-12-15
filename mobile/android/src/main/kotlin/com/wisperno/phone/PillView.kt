@@ -62,9 +62,11 @@ class PillView(context: Context) : View(context) {
     }
 
     private fun morph(from: Float) {
-        animator?.cancel()
+        val old = animator
+        animator = null // so its end handler knows it was replaced
+        old?.cancel()
         val to = capsuleWidth().toFloat()
-        if (!isAttachedToWindow) { animator = null; fade = 1f; requestLayout(); invalidate(); return }
+        if (!isAttachedToWindow) { fade = 1f; requestLayout(); invalidate(); return }
         shown = from
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 260
