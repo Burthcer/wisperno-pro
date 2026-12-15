@@ -22,7 +22,7 @@ That's all. It stays on every time Wisperno Pro runs.
 
 1. **Tailscale:** install Tailscale from the Play Store, sign in with the same account as the
    laptop, and switch it on.
-2. **Install the app:** copy `Wisperno-Phone-0.6.0.apk` to the phone (Google Drive, Quick Share
+2. **Install the app:** copy `Wisperno-Phone-0.6.1.apk` to the phone (Google Drive, Quick Share
    or a USB cable) and tap it.
    - If asked, allow **Install unknown apps** for the app you opened it from (Files, Drive...).
    - If Play Protect warns about an unknown app, tap **More details → Install anyway**. It's

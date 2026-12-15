@@ -118,7 +118,11 @@ class HomePage(private val app: MainActivity) : Page, Dictation.Listener {
         val card = Ui.card(app)
         card.addView(Ui.sectionTitle(app, "Write it as"))
         val explain = Ui.text(app, explain(), 13f, Ui.MUTED)
-        card.addView(StylePicker.build(app) { explain.text = explain() }, Ui.lp(top = d(10)))
+        card.addView(StylePicker.build(app) {
+            explain.text = explain()
+            explain.alpha = 0.2f
+            explain.animate().alpha(1f).setDuration(240).start()
+        }, Ui.lp(top = d(10)))
         card.addView(explain, Ui.lp(top = d(8)))
         card.addView(Ui.divider(app), Ui.lp(h = 1, top = d(12), bottom = d(10)))
         card.addView(Ui.text(app, "What's the difference?", 12f, Ui.MUTED))

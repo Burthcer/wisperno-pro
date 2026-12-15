@@ -218,6 +218,36 @@ class EndToEndTest {
         return requireNotNull(device.wait(Until.findObject(By.text("Snooze the bubble")), 5_000)) { "panel" }
     }
 
+    @Test fun modeTilesSlideAndChipsFadeInsteadOfJumping() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var seg: Segmented
+            lateinit var chip: Chip
+            scenario.onActivity { a ->
+                val ctx = a as android.content.Context
+                val holder = android.widget.FrameLayout(ctx)
+                seg = Ui.segmented(ctx, listOf("a" to "Alpha", "b" to "Beta", "c" to "Gamma"), "a") {}
+                chip = Ui.chip(ctx, "Chip") {}
+                holder.addView(seg, android.widget.FrameLayout.LayoutParams(900, -2))
+                holder.addView(chip, android.widget.FrameLayout.LayoutParams(-2, -2).apply { topMargin = 400 })
+                a.addContentView(holder, android.view.ViewGroup.LayoutParams(-1, -1))
+            }
+            Thread.sleep(500)
+            fun x() = AtomicReference(0f).also { r -> scenario.onActivity { r.set(seg.getChildAt(0).translationX) } }.get()
+            assertEquals("starts on the first tile", 0f, x(), 0.5f)
+            scenario.onActivity { seg.select("c"); chip.setOn(true) }
+            Thread.sleep(90)
+            val mid = x()
+            Thread.sleep(500)
+            val end = x()
+            assertTrue("the highlight is part-way mid-slide ($mid of $end)", mid > 1f && mid < end - 1f)
+            assertTrue("and finishes two tiles along", end > 400f)
+            scenario.onActivity { assertEquals("c", seg.selectedKey); assertTrue(chip.isOn) }
+            scenario.onActivity { seg.select("nothing") }
+            Thread.sleep(500)
+            scenario.onActivity { assertEquals(null, seg.selectedKey); assertEquals(0f, seg.getChildAt(0).alpha, 0.01f) }
+        }
+    }
+
     @Test fun panelShowsRecentHistoryWithoutSettingsAndTapCopies() {
         fetchTransforms()
         seedHistory()

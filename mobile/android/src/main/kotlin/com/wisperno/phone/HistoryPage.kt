@@ -64,6 +64,10 @@ class HistoryPage(private val app: MainActivity) : Page {
         }
         view.addView(search, Ui.lp())
         chips = Ui.horizontal(app)
+        listOf("all" to "All", "pinned" to "Pinned", "favorites" to "Favourites").forEachIndexed { i, (key, label) ->
+            chips.addView(Ui.chip(app, label, on = filter == key) { filter = key; refresh() }.apply { tag = key },
+                Ui.lp(-2).apply { if (i > 0) marginStart = d(8) })
+        }
         view.addView(chips, Ui.lp(top = d(10)))
 
         val holder = FrameLayout(app)
@@ -83,11 +87,7 @@ class HistoryPage(private val app: MainActivity) : Page {
     }
 
     override fun refresh() {
-        chips.removeAllViews()
-        listOf("all" to "All", "pinned" to "Pinned", "favorites" to "Favourites").forEachIndexed { i, (key, label) ->
-            chips.addView(Ui.chip(app, label, on = filter == key) { filter = key; refresh() },
-                Ui.lp(-2).apply { if (i > 0) marginStart = d(8) })
-        }
+        for (i in 0 until chips.childCount) (chips.getChildAt(i) as Chip).setOn(chips.getChildAt(i).tag == filter)
         val words = search.text.toString().trim()
         items = history.all().filter {
             (filter != "pinned" || it.pinned) && (filter != "favorites" || it.favorite) &&

@@ -3,6 +3,7 @@ package com.wisperno.phone
 import android.content.Context
 import android.view.Gravity
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.LinearLayout
 
 /** What opens when you hold the bubble and let go. Drag it by its title to move it out of the way. */
@@ -53,8 +54,13 @@ class BubblePanel(c: Context, actions: Actions) {
 
         // One list of styles, used two ways: to write what you say, or to rewrite what's already in the box.
         val styles = Ui.vertical(c)
-        fun showStyles(rewrite: Boolean) {
+        fun showStyles(rewrite: Boolean, animate: Boolean = true) {
             styles.removeAllViews()
+            if (animate) { // the new list fades in and settles up from just below
+                styles.alpha = 0f
+                styles.translationY = d(8).toFloat()
+                styles.animate().alpha(1f).translationY(0f).setDuration(200).setInterpolator(DecelerateInterpolator(1.6f)).start()
+            }
             if (!rewrite) styles.addView(StylePicker.build(c))
             else styles.addView(StylePicker.chipFlow(c, Transforms.all(c)) { actions.rewrite(it) }
                 .apply { contentDescription = "Rewrite what's in the box" })
@@ -67,7 +73,7 @@ class BubblePanel(c: Context, actions: Actions) {
             view.addView(Ui.text(c, "Write my speech as", 12f, Ui.MUTED), Ui.lp(top = d(12)))
         }
         view.addView(styles, Ui.lp(top = d(10)))
-        showStyles(false)
+        showStyles(false, animate = false)
 
         view.addView(Ui.text(c, "Snooze the bubble", 12f, Ui.MUTED), Ui.lp(top = d(14)))
         val chips = FlowLayout(c)
