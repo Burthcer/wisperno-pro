@@ -256,12 +256,24 @@ class EndToEndTest {
             Thread.sleep(500)
             fun x() = AtomicReference(0f).also { r -> scenario.onActivity { r.set(seg.getChildAt(0).translationX) } }.get()
             assertEquals("starts on the first tile", 0f, x(), 0.5f)
-            scenario.onActivity { seg.select("c"); chip.setOn(true) }
-            var sawMid = false // sample often: it only has to be seen part-way at least once
-            repeat(12) { val v = x(); if (v > 1f && v < 580f) sawMid = true }
-            Thread.sleep(500)
+            // Record the highlight's position on every frame for half a second, on the UI thread itself.
+            val seen = java.util.Collections.synchronizedList(ArrayList<Float>())
+            scenario.onActivity {
+                seg.select("c"); chip.setOn(true)
+                val handler = android.os.Handler(android.os.Looper.getMainLooper())
+                val end = android.os.SystemClock.uptimeMillis() + 500
+                handler.post(object : Runnable {
+                    override fun run() {
+                        seen.add(seg.getChildAt(0).translationX)
+                        if (android.os.SystemClock.uptimeMillis() < end) handler.postDelayed(this, 8)
+                    }
+                })
+            }
+            Thread.sleep(800)
             val end = x()
-            assertTrue("the highlight is seen part-way while sliding", sawMid)
+            val top = seen.max()
+            assertTrue("the highlight is seen part-way while sliding: ${seen.size} samples up to $top",
+                seen.any { it > 1f && it < top - 1f })
             assertTrue("and finishes two tiles along", end > 400f)
             scenario.onActivity { assertEquals("c", seg.selectedKey); assertTrue(chip.isOn) }
             scenario.onActivity { seg.select("nothing") }

@@ -76,12 +76,11 @@ class SettingsPage(private val app: MainActivity) : Page {
             "Off: the text goes straight into the box and your clipboard is left alone. On: it's copied as well.",
             prefs.copyDictation) { prefs.copyDictation = it })
         card.addView(Ui.text(app, "Swearing", 15f, Ui.PAPER), Ui.lp(top = d(10)))
-        card.addView(Ui.segmented(app, listOf("keep" to "Keep", "soften" to "Soften", "mask" to "f***", "remove" to "Remove"),
+        card.addView(Ui.segmented(app, listOf("keep" to "Keep", "soften" to "Soften", "mask" to "f***"),
             prefs.swearing) { prefs.swearing = it; refresh() }, Ui.lp(top = d(8)))
         card.addView(Ui.text(app, when (prefs.swearing) {
-            "soften" -> "Angry words become mild ones: “what the fuck” turns into “what on earth”."
+            "soften" -> "Angry wording is toned down and the sentence stays whole: “what the actual fuck do you not get” becomes “what on earth do you not get”."
             "mask" -> "Swear words keep their first letter and the rest become stars."
-            "remove" -> "Swear words are left out."
             else -> "Exactly as you said it."
         }, 12.5f, Ui.MUTED), Ui.lp(top = d(6)))
         card.addView(Ui.switchRow(app, "Smart spacing", "Adds a space before your text when needed", prefs.smartSpacing) { prefs.smartSpacing = it })

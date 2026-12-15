@@ -96,9 +96,9 @@ class Prefs(context: Context) {
     val checkEveryMs: Long
         get() = when (checkMode) { "balanced" -> 300_000L; "saver" -> 0L; else -> 60_000L }
 
-    /** What to do with swearing: "keep" (as said), "soften" (neutral wording), "mask" (f***) or "remove". */
+    /** What to do with swearing: "keep" (as said), "soften" (neutral wording) or "mask" (f***). An old "remove" means soften. */
     var swearing: String
-        get() = sp.getString("swearing", "keep")!!
+        get() = sp.getString("swearing", "keep")!!.let { if (it == "remove") "soften" else it }
         set(v) = sp.edit {putString("swearing", v)}
 
     /** Dictated text is typed straight into the box. When this is on it is also left on the clipboard. */

@@ -154,7 +154,14 @@ def main():
     assert _E.swearing(angry, "") == angry and _E.swearing(angry, "keep") == angry
     assert "fuck" not in _E.swearing(angry, "soften") and "shit" not in _E.swearing(angry, "soften")
     assert _E.swearing(angry, "mask").startswith("what the f***")
-    assert _E.swearing(angry, "remove") == "What the is this" or "fuck" not in _E.swearing(angry, "remove")
+    assert _E.swearing(angry, "remove") == _E.swearing(angry, "soften")  # old phones' "remove" is soften now
+    # the sentence stays whole and says the same thing, only milder
+    assert _E.swearing("What the actual fuck do you not understand about my goddamn instructions?", "soften") == \
+        "What on earth do you not understand about my instructions?"
+    assert _E.swearing("Shut the fuck up", "soften") == "Shut up"
+    assert _E.swearing("I don't give a shit about it", "soften") == "I don't care about it"
+    assert _E.swearing("you are a fucking idiot", "soften") == "you are an idiot"
+    assert _E.swearing("Damn, that's good", "soften") == "That's good"
 
     service.forget(device)
     assert service.paired_phones() == []
