@@ -18,6 +18,7 @@ class HomePage(private val app: MainActivity) : Page, Dictation.Listener {
     private val retry: View
     private val result: TextView
     private var status: TextView? = null
+    private var tryAgain: View? = null
 
     private fun d(v: Int) = Ui.dp(app, v)
 
@@ -75,7 +76,7 @@ class HomePage(private val app: MainActivity) : Page, Dictation.Listener {
         val card = Ui.card(app)
         val p = app.prefs.pairing
         if (p == null) {
-            status = null
+            status = null; tryAgain = null
             card.addView(Ui.text(app, "Pair with your laptop", 19f, Ui.PAPER, bold = true))
             card.addView(Ui.text(app, "On your laptop, open Wisperno Pro and click Phone, then Add a phone. Scan the code it shows.",
                 13.5f, Ui.PILL_TEXT), Ui.lp(top = d(4)))
@@ -88,11 +89,14 @@ class HomePage(private val app: MainActivity) : Page, Dictation.Listener {
         status = Ui.text(app, "", 13f, Ui.PILL_TEXT)
         card.addView(status, Ui.lp(top = d(2)))
         card.setOnClickListener { Laptop.set(Laptop.Status.CHECKING); Laptop.check(app) }
+        tryAgain = Ui.pill(app, "Try again", primary = true) { Laptop.set(Laptop.Status.CHECKING); Laptop.check(app) }
+        card.addView(tryAgain, Ui.lp(-2, top = d(10)))
         paintStatus()
         return card
     }
 
     fun paintStatus() {
+        tryAgain?.visibility = if (Laptop.status == Laptop.Status.OFFLINE) View.VISIBLE else View.GONE
         status?.text = "● ${Laptop.describe()}"
         status?.setTextColor(when (Laptop.status) {
             Laptop.Status.OFFLINE, Laptop.Status.REFUSED, Laptop.Status.LOADING -> Ui.AMBER

@@ -3,11 +3,13 @@ package com.wisperno.phone
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
 import com.wisperno.phone.link.LinkClient
 import com.wisperno.phone.link.LinkException
 import com.wisperno.phone.link.str
+import java.net.ConnectException
 import java.util.concurrent.CopyOnWriteArraySet
 
 /**
@@ -37,6 +39,24 @@ object Laptop {
         detail = why
         main.post { listeners.forEach { it() } }
     }
+
+    /** The most likely reason a laptop can't be reached, in words: the phone's side first, then the laptop's. */
+    fun whyUnreachable(context: Context, cause: Throwable?): String {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        if (cm?.activeNetwork == null) return "This phone has no internet connection."
+        val host = Prefs(context).let { it.lastHost ?: it.pairing?.hosts?.firstOrNull() }.orEmpty()
+        if (host.startsWith("100.") && !tailscaleUp(cm)) return "Tailscale looks off on this phone. Open Tailscale and turn it on."
+        val refused = generateSequence(cause) { it.cause }.any { it is ConnectException && it.message?.contains("refused", true) == true }
+        return if (refused) "The laptop is on, but Wisperno Pro isn't running there."
+        else "The laptop doesn't answer. It may be off or asleep, or Tailscale is off on it."
+    }
+
+    private fun tailscaleUp(cm: ConnectivityManager) = cm.allNetworks.any {
+        cm.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+    }
+
+    /** Records that the laptop couldn't be reached, with the reason. */
+    fun unreachable(context: Context, cause: Throwable?) = set(Status.OFFLINE, whyUnreachable(context, cause))
 
     /** Re-checks when the network changes (Wi-Fi to mobile data, Tailscale coming up). */
     fun watch(context: Context) {
@@ -69,7 +89,7 @@ object Laptop {
             } catch (e: LinkException) {
                 set(Status.REFUSED, e.message ?: "The laptop refused this phone.")
             } catch (e: Exception) {
-                set(Status.OFFLINE)
+                unreachable(app, e)
             } finally {
                 c.close()
                 checking = false
@@ -96,7 +116,7 @@ object Laptop {
         Status.READY -> "Connected · speech engine ready"
         Status.LOADING -> "Connected · speech engine loading"
         Status.ASLEEP -> "Connected · engine asleep, wakes on your first dictation"
-        Status.OFFLINE -> "Can't reach it. Laptop on, Wisperno Pro running? Tailscale on (both)?"
+        Status.OFFLINE -> detail.ifEmpty { "Can't reach it. Laptop on, Wisperno Pro running? Tailscale on (both)?" } + " Tap to try again."
         Status.REFUSED -> detail
         else -> "Checking…"
     }

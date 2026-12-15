@@ -12,6 +12,7 @@ class BubblePanel(c: Context, actions: Actions) {
         fun snooze(until: Long)
         fun retry()
         fun rewrite(transform: Transform)
+        fun undo()
         fun open(tab: Int)
     }
 
@@ -38,6 +39,7 @@ class BubblePanel(c: Context, actions: Actions) {
         val trouble = Laptop.status == Laptop.Status.OFFLINE || Laptop.status == Laptop.Status.REFUSED
         titles.addView(Ui.text(c, if (prefs.pairing == null) "Not paired" else "● ${Laptop.short()}", 12f,
             if (trouble) Ui.AMBER else Ui.GREEN))
+        if (trouble && prefs.pairing != null) titles.addView(Ui.text(c, Laptop.describe(), 11.5f, Ui.MUTED), Ui.lp(top = d(2)))
         head.addView(titles, Ui.lp(0, weight = 1f))
         head.addView(Toggle(c).apply {
             setChecked(true, animate = false)
@@ -78,6 +80,7 @@ class BubblePanel(c: Context, actions: Actions) {
             view.addView(line)
         }
         if (Dictation.canRetry) row(R.drawable.ic_redo, "Retry last recording") { actions.retry() }
+        if (RewriteUndo.available() != null) row(R.drawable.ic_redo, "Undo last rewrite") { actions.undo() }
         row(R.drawable.ic_history, "History") { actions.open(MainActivity.TAB_HISTORY) }
         row(R.drawable.ic_settings, "Settings") { actions.open(MainActivity.TAB_SETTINGS) }
     }

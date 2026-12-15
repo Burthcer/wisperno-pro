@@ -31,13 +31,23 @@ object Transforms {
     private const val TOO_OLD = "none"
     private const val UPDATE = "Update Wisperno Pro on your laptop to use transforms."
 
+    /** Your starred transforms first, then the rest in the laptop's order. */
     fun all(c: Context): List<Transform> = try {
+        val stars = Prefs(c).favourites
         (MiniJson.parse(Prefs(c).transforms) as List<*>).map {
             @Suppress("UNCHECKED_CAST") val m = it as Map<String, Any?>
             Transform(m.str("id"), m.str("name"), m.str("about").replace("**", ""), m.str("prompt"), m.bool("builtin"), m.bool("locked"))
-        }
+        }.sortedBy { it.id !in stars }
     } catch (e: Exception) {
         emptyList()
+    }
+
+    fun isFavourite(c: Context, id: String) = id in Prefs(c).favourites
+
+    fun toggleFavourite(c: Context, id: String) {
+        val prefs = Prefs(c)
+        prefs.favourites = if (id in prefs.favourites) prefs.favourites - id else prefs.favourites + id
+        main.post { listeners.forEach { it() } }
     }
 
     fun laptopTooOld(c: Context) = Prefs(c).transformsRev == TOO_OLD
@@ -101,8 +111,8 @@ object Transforms {
             } catch (e: LinkException) {
                 error = e.message ?: "The laptop refused that."
             } catch (e: IOException) {
-                error = "Couldn't reach ${pairing.laptopName}."
-                Laptop.set(Laptop.Status.OFFLINE)
+                Laptop.unreachable(ctx, e)
+                error = "Couldn't reach ${pairing.laptopName}. ${Laptop.detail}"
             } catch (e: Exception) {
                 error = e.message ?: "That didn't work."
             } finally {
@@ -111,6 +121,20 @@ object Transforms {
             main.post { done(if (error == null) reply else null, error) }
         }, "wisperno-transform").start()
     }
+}
+
+/** The last rewrite, so it can be taken back: the box gets its old text again. */
+object RewriteUndo {
+    class Last(val original: String, val result: String, val at: Long)
+
+    @Volatile var last: Last? = null
+    private const val KEEP_MS = 15 * 60_000L
+
+    fun remember(original: String, result: String) { last = Last(original, result, System.currentTimeMillis()) }
+
+    /** The rewrite you can still undo, if there is one. */
+    fun available(): Last? = last?.takeIf { System.currentTimeMillis() - it.at < KEEP_MS }
+    fun clear() { last = null }
 }
 
 /** Clean / AI polish / Raw, with the laptop's transforms under them. Exactly one of all of these is on. */
@@ -141,7 +165,8 @@ object StylePicker {
     fun chipRow(c: Context, items: List<Transform>, on: (Transform) -> Boolean = { false }, pick: (Transform) -> Unit): HorizontalScrollView {
         val row = Ui.horizontal(c)
         items.forEachIndexed { i, t ->
-            val chip: TextView = Ui.chip(c, t.name, on = on(t)) { pick(t) }
+            val star = if (Transforms.isFavourite(c, t.id)) "★ " else ""
+            val chip: TextView = Ui.chip(c, star + t.name, on = on(t)) { pick(t) }
             row.addView(chip, Ui.lp(-2).apply { if (i > 0) marginStart = Ui.dp(c, 6) })
         }
         return HorizontalScrollView(c).apply { isHorizontalScrollBarEnabled = false; addView(row) }

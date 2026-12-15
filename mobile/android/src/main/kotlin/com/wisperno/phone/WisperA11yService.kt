@@ -62,6 +62,25 @@ class WisperA11yService : AccessibilityService() {
         return true
     }
 
+    /** Undo: finds [from] in the focused box and puts [to] in its place. False if the box no longer holds it. */
+    fun swap(from: String, to: String): Boolean {
+        val node = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
+        if (!node.isEditable || node.isPassword || node.isShowingHintText) return false
+        val whole = node.text?.toString() ?: return false
+        val at = whole.indexOf(from)
+        if (at < 0) return false
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, whole.substring(0, at) + to + whole.substring(at + from.length))
+        }
+        if (!node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return false
+        val end = at + to.length
+        node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, Bundle().apply {
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, end)
+            putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, end)
+        })
+        return true
+    }
+
     /** Puts [text] at the cursor of the focused text box. Returns false if there isn't one. */
     fun insert(text: String, smartSpacing: Boolean): Boolean {
         val node = rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false

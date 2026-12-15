@@ -224,6 +224,7 @@ class MainActivity : ComponentActivity() {
         val overlayOk = Settings.canDrawOverlays(this)
         val a11yOn = a11yEnabled()
         val imeOn = imeEnabled()
+        val batteryOk = getSystemService(android.os.PowerManager::class.java)?.isIgnoringBatteryOptimizations(packageName) != false
         return listOf(
             SetupStep("Microphone", if (micOk) "Allowed" else "Needed for everything", micOk, if (micOk) null else "Allow", true) {
                 requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
@@ -238,7 +239,20 @@ class MainActivity : ComponentActivity() {
                 if (imeOn) (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
                 else startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
             },
+            SetupStep("Keep the bubble alive", if (batteryOk) "Not put to sleep by battery saving"
+                else "Optional: some phones stop the bubble after a while. Pick Wisperno and choose “Don't optimise”.",
+                batteryOk, if (batteryOk) null else "Allow", false) { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) },
         )
+    }
+
+    /** "3 of 5 ready", and a button that does the next thing still missing. Null when everything is set. */
+    fun checklistHeader(): View? {
+        val all = steps()
+        val next = all.firstOrNull { !it.ok && it.action != null } ?: return null
+        val row = Ui.horizontal(this)
+        row.addView(Ui.text(this, "${all.count { it.ok }} of ${all.size} ready", 13f, Ui.MUTED), Ui.lp(0, weight = 1f))
+        row.addView(Ui.pill(this, "Fix next: ${next.title}", primary = true) { next.run() })
+        return row
     }
 
     fun stepRow(step: SetupStep): View {

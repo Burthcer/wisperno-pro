@@ -62,7 +62,8 @@ class BubbleService : Service(), Dictation.Listener {
     private val poll = object : Runnable {
         override fun run() {
             if (getSystemService(PowerManager::class.java)?.isInteractive != false) Laptop.check(this@BubbleService)
-            handler.postDelayed(this, 60_000)
+            val every = Prefs(this@BubbleService).checkEveryMs
+            if (every > 0) handler.postDelayed(this, every)
         }
     }
 
@@ -363,10 +364,27 @@ class BubbleService : Service(), Dictation.Listener {
             // a moment for the app underneath to be the one in front again
             handler.postDelayed({ rewriteBox(transform) }, 250)
         }
+        override fun undo() {
+            closeMenu()
+            handler.postDelayed({ undoRewrite() }, 250)
+        }
         override fun open(tab: Int) {
             closeMenu()
             startActivity(Intent(this@BubbleService, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, tab)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        }
+    }
+
+    /** Takes the last rewrite back. If the box can't be reached, the old text is copied instead. */
+    private fun undoRewrite() {
+        val last = RewriteUndo.available() ?: return say("Nothing to undo.", 3000)
+        val a11y = WisperA11yService.instance
+        if (a11y != null && a11y.swap(last.result, last.original)) {
+            RewriteUndo.clear()
+            say("Put your old text back.", 3000)
+        } else {
+            (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Wisperno", last.original))
+            say("Couldn't reach the box, so your old text is copied. Paste it.", 5000)
         }
     }
 
@@ -387,7 +405,10 @@ class BubbleService : Service(), Dictation.Listener {
             }
             show(PillView.Mode.SUCCESS)
             handler.postDelayed(backToIdle, 900)
-            if (a11y.replace(target, out)) say("") else {
+            if (a11y.replace(target, out)) {
+                RewriteUndo.remember(target.text, out)
+                say("Rewritten. Hold the bubble to undo.", 4000)
+            } else {
                 (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Wisperno", out))
                 say("The box changed, so the new text is copied instead.", 5000)
             }

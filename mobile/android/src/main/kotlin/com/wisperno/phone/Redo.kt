@@ -46,8 +46,8 @@ object Redo {
             } catch (e: LinkException) {
                 error = e.message ?: "The laptop refused that."
             } catch (e: IOException) {
-                error = "Couldn't reach ${pairing.laptopName}."
-                Laptop.set(Laptop.Status.OFFLINE)
+                Laptop.unreachable(ctx, e)
+                error = "Couldn't reach ${pairing.laptopName}. ${Laptop.detail}"
             } catch (e: Exception) {
                 error = e.message ?: "Couldn't re-transcribe that."
             } finally {
