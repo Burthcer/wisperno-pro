@@ -8,6 +8,8 @@ own process. So the PC app's code, settings and history are never changed:
 the PC app's config.yaml, dictionary and snippets are only ever read.
 """
 
+import hashlib
+import json
 import os
 import sqlite3
 import sys
@@ -32,10 +34,13 @@ from src.ramble_trim import trim_rambling  # noqa: E402
 from src.self_correction import apply_self_correction  # noqa: E402
 from src.swear_filter import apply_profanity_filter  # noqa: E402
 from src.vocabulary import Vocabulary  # noqa: E402
+from src.writing_styles import WRITING_STYLES_BY_ID  # noqa: E402
 
 SAMPLE_RATE = 16000
 LLM_MIN_FREE_MB = 3200   # the Smart preset needs ~2.5 GB plus working room
 STYLES = ("default", "messaging", "code")
+EMOJIFY = "style_emojify"   # the one Writing Style (Alt+V) that isn't also a transform
+NO_AI = "The laptop's AI has no room on the graphics card right now."
 
 
 class ReadOnlyPcData:
@@ -61,6 +66,9 @@ class ReadOnlyPcData:
         except Exception as e:
             logger.warning(f"Could not read the PC app's dictionary/snippets (read-only): {e}")
             return []
+
+    def transforms(self) -> List[Dict]:
+        return self._query("SELECT * FROM transforms WHERE is_active = 1 ORDER BY sort_order, title COLLATE NOCASE")
 
     def list_dictionary(self) -> List[Dict]:
         return self._query("SELECT * FROM dictionary ORDER BY word COLLATE NOCASE")
@@ -211,6 +219,48 @@ class DictationEngine:
         self.vocabulary.reload()
         self.snippets = self.pc_data.snippets()
 
+    # --- transforms: the PC app's Transforms page, plus Emojify ----------------------------------------------
+
+    def _transform_rows(self) -> List[Dict]:
+        return self.pc_data.transforms()
+
+    def transforms(self) -> List[Dict]:
+        items = [{"id": r["id"], "name": r["title"], "about": r["description"] or "", "prompt": r["system_prompt"],
+                  "builtin": bool(r["is_default"])} for r in self._transform_rows()]
+        items.append({"id": EMOJIFY, "name": "Emojify", "about": "Lively, with a few well-placed emojis.",
+                      "prompt": "", "builtin": True, "locked": True})
+        return items
+
+    def transforms_rev(self) -> str:
+        """Changes whenever the list does, so the phone only fetches it when it has to."""
+        return hashlib.sha1(json.dumps(self.transforms(), sort_keys=True).encode("utf-8")).hexdigest()[:12]
+
+    def _prompt(self, transform_id: str) -> str:
+        if transform_id == EMOJIFY:
+            return WRITING_STYLES_BY_ID["emojify"].system_prompt
+        return next((r["system_prompt"] for r in self._transform_rows() if r["id"] == transform_id), "")
+
+    def rewrite(self, text: str, transform_id: str) -> str:
+        """Text already typed, run through a transform (the PC app's wand button)."""
+        prompt = self._prompt(transform_id)
+        if not prompt:
+            raise RuntimeError("That transform is no longer on the laptop.")
+        with self._lock:
+            self.last_used = time.time()
+            llm = self._llm()
+            if llm is None:
+                raise RuntimeError(NO_AI)
+            out = llm.transform_with_prompt(text, prompt, label=transform_id)
+            if llm.last_fallback_applied:
+                raise RuntimeError("The laptop's AI couldn't rewrite that one. Your text is unchanged.")
+            return out
+
+    def save_transform(self, data: Dict) -> None:
+        raise RuntimeError("Open Wisperno Pro on the laptop to change transforms.")
+
+    def delete_transform(self, transform_id: str) -> None:
+        raise RuntimeError("Open Wisperno Pro on the laptop to change transforms.")
+
     def _llm(self):
         if self.ai_polish == "never" or self._llm_failed:
             return None
@@ -240,8 +290,10 @@ class DictationEngine:
             pcm = pcm[:-1]
         return np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
 
-    def process(self, pcm: bytes, mode: str = "clean", style: str = "default", careful: bool = False) -> Dict:
-        """mode: 'clean' (fast rules), 'polish' (AI when there's room, else rules), 'raw' (Whisper only)."""
+    def process(self, pcm: bytes, mode: str = "clean", style: str = "default", careful: bool = False,
+                transform: str = "") -> Dict:
+        """mode: 'clean' (fast rules), 'polish' (AI when there's room, else rules), 'raw' (Whisper only).
+        [transform] is a transform's id: its own prompt is used instead, when the AI has room."""
         t0 = time.perf_counter()
         audio = self.pcm16_to_float(pcm)
         seconds = len(audio) / SAMPLE_RATE
@@ -253,12 +305,12 @@ class DictationEngine:
             t_stt = time.perf_counter()
             raw = (self._transcriber.transcribe(audio, careful=True) if careful else self._transcriber.transcribe(audio)) or ""
             stt_ms = (time.perf_counter() - t_stt) * 1000
-            text, cleanup = self._clean(raw, mode, style)
+            text, cleanup = self._clean(raw, mode, style, transform)
         total_ms = (time.perf_counter() - t0) * 1000
         return {"text": text, "raw": raw, "seconds": round(seconds, 2), "stt_ms": round(stt_ms),
                 "total_ms": round(total_ms), "cleanup": cleanup}
 
-    def _clean(self, raw: str, mode: str, style: str):
+    def _clean(self, raw: str, mode: str, style: str, transform: str = ""):
         raw = raw.strip()
         if not raw:
             return "", "none"
@@ -277,7 +329,17 @@ class DictationEngine:
             return self.snippets[normalized], "snippet"
         cleanup = "rules"
         text = None
-        if mode == "polish":
+        prompt = self._prompt(transform) if transform else ""
+        if prompt:
+            llm = self._llm()
+            if llm is not None:
+                try:
+                    out = llm.transform_with_prompt(raw, prompt, label=transform)
+                    if not llm.last_fallback_applied:
+                        text, cleanup = out, "transform"
+                except Exception as e:
+                    logger.warning(f"Transform '{transform}' failed ({e}); using the usual clean-up.")
+        if text is None and mode == "polish":
             llm = self._llm()
             if llm is not None:
                 try:
@@ -290,6 +352,6 @@ class DictationEngine:
         style = style if style in STYLES else "default"
         if style != "default":
             text = apply_app_style(text, style)
-        elif cfg.auto_paragraphs:
+        elif cfg.auto_paragraphs and cleanup != "transform":
             text = split_into_paragraphs(text)
         return text, cleanup

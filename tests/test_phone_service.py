@@ -43,6 +43,11 @@ class Whisper:
 class Engine(QObject):
     history_added = Signal(dict)
 
+    hotkeys_refreshed = 0
+
+    def refresh_transform_hotkeys(self):
+        self.hotkeys_refreshed += 1
+
     def __init__(self):
         super().__init__()
         self.config = AppConfig()
@@ -55,9 +60,55 @@ class Engine(QObject):
         self._init_done_event.set()
 
 
-async def dictate(payload: str):
+class Writer:
+    """Stands in for the LLM: shows which instruction it was given."""
+
+    llm = object()
+    last_fallback_applied = False
+
+    def transform_with_prompt(self, text, prompt, label="custom"):
+        return f"[{label}] {prompt.split()[0]}: {text}"
+
+
+def client_for(payload: str) -> LinkClient:
     info = json.loads(b64d(payload[len("WPL1:"):]))
-    client = LinkClient(info["h"][0], info["p"], info["d"], b64d(info["k"]), "Test phone")
+    return LinkClient(info["h"][0], info["p"], info["d"], b64d(info["k"]), "Test phone")
+
+
+async def transforms(payload: str, engine):
+    client = client_for(payload)
+    welcome = await client.connect()
+    listed = await client.ask({"op": "transforms"})
+    ids = [t["id"] for t in listed["items"]]
+    assert welcome["transforms_rev"] == listed["rev"], (welcome, listed["rev"])
+    assert ids == [t["id"] for t in engine.db.list_transforms()] + ["style_emojify"], ids
+
+    # add one on the phone: it lands on the PC, then run it over typed text and over speech
+    listed = await client.ask({"op": "transform_save", "name": "Pirate", "prompt": "Talk like a pirate."})
+    mine = next(t for t in listed["items"] if t["name"] == "Pirate")
+    assert not mine["builtin"] and engine.db.get_transform(mine["id"])["system_prompt"] == "Talk like a pirate."
+    assert listed["rev"] != welcome["transforms_rev"]
+    rewritten = await client.ask({"op": "rewrite", "text": "hello there", "transform": mine["id"]})
+    assert rewritten["text"] == f"[{mine['id']}] Talk: hello there", rewritten
+    spoken = await client.dictate(np.zeros(32000, dtype="<i2").tobytes(), mode="polish", transform=mine["id"])
+    assert spoken["cleanup"] == "transform" and spoken["text"].startswith(f"[{mine['id']}] Talk:"), spoken
+
+    # edit, then delete; built-in ones can't be deleted
+    listed = await client.ask({"op": "transform_save", "id": mine["id"], "name": "Sailor", "prompt": "Talk like a sailor."})
+    assert [t["name"] for t in listed["items"] if t["id"] == mine["id"]] == ["Sailor"]
+    listed = await client.ask({"op": "transform_delete", "id": mine["id"]})
+    assert mine["id"] not in [t["id"] for t in listed["items"]]
+    listed = await client.ask({"op": "transform_delete", "id": "tone_casual"})
+    assert "tone_casual" in [t["id"] for t in listed["items"]]
+    assert (await client.ask({"op": "transform_save", "name": "", "prompt": "x"}))["op"] == "error"
+
+    engine.transformer = None  # no room for the AI
+    assert (await client.ask({"op": "rewrite", "text": "hi", "transform": "tone_casual"}))["op"] == "error"
+    await client.close()
+
+
+async def dictate(payload: str):
+    client = client_for(payload)
     await client.connect()
     result = await client.dictate(np.zeros(32000, dtype="<i2").tobytes())
     await client.close()
@@ -83,6 +134,11 @@ def main():
     assert engine.transcriber.seconds == [2.0]  # the app's own model did the work
     assert [d.device_id for d in service.paired_phones()] == [device]
     assert engine.db.list_history() == []  # never in the PC's history
+
+    engine.transformer = Writer()
+    asyncio.run(transforms(code, engine))
+    QApplication.processEvents()  # the hotkey refresh is queued from the link's thread
+    assert engine.hotkeys_refreshed == 4, engine.hotkeys_refreshed  # save, save, delete, delete
 
     from src.ui.phone_tab import PhoneTab, qr_pixmap
 

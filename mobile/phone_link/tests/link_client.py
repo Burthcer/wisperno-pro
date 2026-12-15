@@ -45,8 +45,9 @@ class LinkClient:
         return json.loads(payload)
 
     async def dictate(self, pcm: bytes, mode: str = "clean", style: str = "default", keep_on_pc: bool = False,
-                      chunk: int = 6400) -> dict:
-        await self.send({"op": "start", "id": "t1", "mode": mode, "style": style, "keep_on_pc": keep_on_pc, "app": "test.app"})
+                      chunk: int = 6400, transform: str = "") -> dict:
+        await self.send({"op": "start", "id": "t1", "mode": mode, "style": style, "keep_on_pc": keep_on_pc, "app": "test.app",
+                         **({"transform": transform} if transform else {})})
         for i in range(0, len(pcm), chunk):
             await self.send_audio(pcm[i:i + chunk])
         await self.send({"op": "end"})
@@ -54,6 +55,10 @@ class LinkClient:
             msg = await self.recv()
             if msg["op"] in ("result", "error"):
                 return msg
+
+    async def ask(self, obj: dict) -> dict:
+        await self.send(obj)
+        return await self.recv()
 
     async def close(self) -> None:
         if self.writer:

@@ -24,7 +24,7 @@ SETTING = "phone_link_enabled"
 ENGINE_WAIT_SEC = 120
 
 
-def _phone_engine(app_engine):
+def _phone_engine(app_engine, transforms_changed=lambda: None):
     """Phone Link's dictation pipeline, fed by the PC app's loaded models, dictionary, snippets and settings."""
     from dictation_engine import DictationEngine
 
@@ -57,6 +57,28 @@ def _phone_engine(app_engine):
             if self._transcriber is None:
                 raise RuntimeError("Wisperno on the laptop hasn't loaded its speech engine yet.")
 
+        def _transform_rows(self):
+            return app_engine.db.list_transforms(active_only=True)
+
+        def save_transform(self, data):
+            tid = str(data.get("id", ""))
+            name = str(data.get("name", "")).strip()[:60]
+            about = str(data.get("about", "")).strip()[:200]
+            prompt = str(data.get("prompt", "")).strip()[:8000]
+            if not name or not prompt:
+                raise ValueError("A transform needs a name and an instruction.")
+            if not tid:
+                app_engine.db.add_transform(name, about, "", prompt)
+            elif app_engine.db.get_transform(tid):
+                app_engine.db.update_transform(tid, title=name, description=about, system_prompt=prompt)
+            else:
+                raise ValueError("That transform is no longer on the laptop.")
+            transforms_changed()
+
+        def delete_transform(self, transform_id):
+            app_engine.db.delete_transform(transform_id)  # built-in ones are kept
+            transforms_changed()
+
         def _llm(self):
             llm = app_engine.transformer
             return llm if llm is not None and llm.llm is not None else None
@@ -76,6 +98,7 @@ def _phone_engine(app_engine):
 
 class PhoneService(QObject):
     changed = Signal()  # status text or paired phones may differ now
+    transforms_changed = Signal()  # the phone added, edited or deleted a transform
 
     def __init__(self, app_engine):
         super().__init__()
@@ -86,6 +109,10 @@ class PhoneService(QObject):
         self._thread: Optional[threading.Thread] = None
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._stop: Optional[asyncio.Event] = None
+        self.transforms_changed.connect(self._reload_transforms)  # queued onto the app's own thread
+
+    def _reload_transforms(self) -> None:
+        self.engine.refresh_transform_hotkeys()
 
     # --- on/off ----------------------------------------------------------------------------------------------
 
@@ -164,7 +191,7 @@ class PhoneService(QObject):
                 return
             except asyncio.TimeoutError:
                 address = [h for h in [tailscale_ipv4()] if h]
-        server = PhoneLinkServer(_phone_engine(self.engine), store=DeviceStore(), settings=settings,
+        server = PhoneLinkServer(_phone_engine(self.engine, self.transforms_changed.emit), store=DeviceStore(), settings=settings,
                                  log=lambda line: logger.info(str(line).strip()), history_writer=self._keep)
         try:
             bound = await server.start(address)
