@@ -1,8 +1,6 @@
 package com.wisperno.phone
 
 import android.Manifest
-import android.app.Activity
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -11,9 +9,10 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
-import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -21,298 +20,254 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.core.net.toUri
 
-/** Home screen: laptop status, try-it mic, setup checklist, settings, bubble look, history. */
-class MainActivity : Activity(), Dictation.Listener {
-    private lateinit var prefs: Prefs
-    private lateinit var content: LinearLayout
-    private var tryMic: MicButton? = null
-    private var tryStatus: TextView? = null
-    private var tryResult: TextView? = null
-    private var laptopStatus: TextView? = null
-    private var lastResult: String? = null
-    private var retryButton: View? = null
-    private val showStatus: () -> Unit = { paintStatus() }
+/** One of the three tabs. */
+interface Page {
+    val view: View
+    fun refresh()
+}
+
+/** One permission or switch-on the app needs, shown on Home until done and always under Settings. */
+class SetupStep(val title: String, val detail: String, val ok: Boolean, val action: String?, val essential: Boolean, val run: () -> Unit)
+
+/** The app: the on/off switch on top, Home / History / Settings below. */
+class MainActivity : ComponentActivity() {
+    lateinit var prefs: Prefs
+        private set
+    private lateinit var home: HomePage
+    private lateinit var history: HistoryPage
+    private lateinit var settings: SettingsPage
+    private lateinit var pages: List<Page>
+    private lateinit var nav: NavBar
+    private lateinit var toggle: Toggle
+    private lateinit var state: TextView
+    private var tab = TAB_HOME
+    private var turningOn = false
+
+    private val laptopChanged: () -> Unit = { home.paintStatus(); settings.paintStatus() }
+    private val bubbleChanged: () -> Unit = { paintHeader(); home.refresh() }
+    private val historyChanged: () -> Unit = { runOnUiThread { history.refresh() } }
+    private val back = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() = show(TAB_HOME)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
-        content = Ui.vertical(this).apply {
-            val p = Ui.dp(this@MainActivity, 16)
-            setPadding(p, Ui.dp(this@MainActivity, 20), p, Ui.dp(this@MainActivity, 32))
-        }
-        val scroll = ScrollView(this).apply { addView(content); isFillViewport = true; setBackgroundColor(Ui.INK) }
+        val root = Ui.vertical(this).apply { setBackgroundColor(Ui.INK) }
         // Android 15 draws apps edge to edge: keep the content clear of the status and navigation bars.
-        scroll.setOnApplyWindowInsetsListener { v, insets ->
+        root.setOnApplyWindowInsetsListener { v, insets ->
             @Suppress("DEPRECATION")
             v.setPadding(0, insets.systemWindowInsetTop, 0, insets.systemWindowInsetBottom)
             insets
         }
-        setContentView(scroll)
+        root.addView(header())
+        home = HomePage(this); history = HistoryPage(this); settings = SettingsPage(this)
+        pages = listOf(home, history, settings)
+        val holder = FrameLayout(this)
+        pages.forEachIndexed { i, p ->
+            p.view.visibility = if (i == 0) View.VISIBLE else View.GONE
+            holder.addView(p.view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        }
+        root.addView(holder, Ui.lp(h = 0, weight = 1f))
+        nav = NavBar(this, listOf(
+            R.drawable.ic_home to "Home", R.drawable.ic_history to "History", R.drawable.ic_settings to "Settings",
+        )) { show(it) }
+        root.addView(nav.view)
+        setContentView(root)
+        onBackPressedDispatcher.addCallback(this, back)
+        show(intent.getIntExtra(EXTRA_TAB, savedInstanceState?.getInt(EXTRA_TAB) ?: TAB_HOME))
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.hasExtra(EXTRA_TAB)) show(intent.getIntExtra(EXTRA_TAB, TAB_HOME))
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(EXTRA_TAB, tab)
     }
 
     override fun onResume() {
         super.onResume()
-        build()
-        Laptop.listen(showStatus)
+        BubbleService.listeners.add(bubbleChanged)
+        History.listeners.add(historyChanged)
+        Laptop.listen(laptopChanged)
         Laptop.watch(this)
         Laptop.check(this)
         if (prefs.bubbleOn && Settings.canDrawOverlays(this) && !BubbleService.running) BubbleService.start(this)
+        refreshAll()
     }
 
     override fun onPause() {
-        Laptop.forget(showStatus)
+        BubbleService.listeners.remove(bubbleChanged)
+        History.listeners.remove(historyChanged)
+        Laptop.forget(laptopChanged)
         super.onPause()
     }
 
-    // --- layout ----------------------------------------------------------------------------------------------
+    fun refreshAll() {
+        paintHeader()
+        pages.forEach { it.refresh() }
+    }
 
-    fun build() {
-        content.removeAllViews()
-        val d = { v: Int -> Ui.dp(this, v) }
-        content.addView(header())
-        content.addView(laptopCard(), Ui.lp(top = d(18)))
-        content.addView(tryCard(), Ui.lp(top = d(14)))
-        content.addView(setupCard(), Ui.lp(top = d(14)))
-        content.addView(cleanupCard(), Ui.lp(top = d(14)))
-        content.addView(bubbleCard(), Ui.lp(top = d(14)))
-        content.addView(historyCard(), Ui.lp(top = d(14)))
-        content.addView(Ui.text(this, "Your voice goes only to your own laptop, over Tailscale, encrypted with a key only this phone and your laptop have. Nothing goes to any cloud.",
-            12f, Ui.MUTED).apply { gravity = Gravity.CENTER }, Ui.lp(top = d(18)))
+    fun show(index: Int) {
+        val next = index.coerceIn(0, pages.size - 1)
+        val from = tab
+        tab = next
+        nav.select(next)
+        back.isEnabled = next != TAB_HOME
+        if (next == from) return
+        val d = if (next > from) 1 else -1
+        val old = pages[from].view
+        val new = pages[next].view
+        old.animate().alpha(0f).setDuration(110).withEndAction { if (tab != from) old.visibility = View.GONE }.start()
+        pages[next].refresh()
+        new.animate().cancel()
+        new.visibility = View.VISIBLE
+        new.alpha = 0f
+        new.translationX = d * Ui.dp(this, 36).toFloat()
+        new.animate().alpha(1f).translationX(0f).setStartDelay(60).setDuration(240)
+            .setInterpolator(DecelerateInterpolator(1.6f)).withEndAction(null).start()
     }
 
     private fun header(): View {
-        val row = Ui.horizontal(this)
+        val row = Ui.horizontal(this).apply {
+            setPadding(Ui.dp(context, 18), Ui.dp(context, 14), Ui.dp(context, 16), Ui.dp(context, 8))
+        }
         val logo = ImageView(this).apply { setImageResource(R.drawable.logo) }
-        row.addView(logo, LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)))
+        row.addView(logo, LinearLayout.LayoutParams(Ui.dp(this, 42), Ui.dp(this, 42)))
         val col = Ui.vertical(this)
-        col.addView(Ui.text(this, "Wisperno", 28f, Ui.PAPER).apply { typeface = Ui.serif(this@MainActivity) })
-        col.addView(Ui.text(this, "Phone dictation, written by your laptop", 13f, Ui.MUTED))
+        col.addView(Ui.text(this, "Wisperno", 26f, Ui.PAPER).apply { typeface = Ui.serif(this@MainActivity) })
+        state = Ui.text(this, "", 12f, Ui.MUTED)
+        col.addView(state)
         row.addView(col, Ui.lp(0, weight = 1f).apply { marginStart = Ui.dp(this@MainActivity, 12) })
+        toggle = Toggle(this).apply { onChange = { setOn(it) } }
+        row.addView(toggle)
         return row
     }
 
-    private fun laptopCard(): View {
-        val card = Ui.card(this)
-        val p = prefs.pairing
-        card.addView(Ui.sectionTitle(this, "Laptop"))
-        if (p == null) {
-            card.addView(Ui.text(this, "Not paired yet", 20f, Ui.PAPER, bold = true), Ui.lp(top = Ui.dp(this, 8)))
-            card.addView(Ui.text(this, "On your laptop, open Wisperno Pro and click Phone. A QR code appears there. Then tap below and scan it.",
-                14f, Ui.PILL_TEXT), Ui.lp(top = Ui.dp(this, 6)))
-            card.addView(Ui.pill(this, "Pair with laptop", primary = true) { startActivity(Intent(this, PairActivity::class.java)) },
-                Ui.lp(top = Ui.dp(this, 14)))
-            return card
+    fun isOn() = prefs.bubbleOn && Settings.canDrawOverlays(this)
+
+    fun snoozedUntil(): Long = prefs.snoozeUntil.takeIf { isOn() && it > System.currentTimeMillis() } ?: 0
+
+    private fun paintHeader() {
+        val on = isOn()
+        toggle.setChecked(on)
+        toggle.contentDescription = if (on) "Wisperno on" else "Wisperno off"
+        val until = snoozedUntil()
+        state.text = when {
+            until > 0 -> "Snoozed until ${Snooze.clock(this, until)}"
+            on -> "On · the bubble floats over your apps"
+            else -> "Off · nothing running in the background"
         }
-        card.addView(Ui.text(this, p.laptopName, 20f, Ui.PAPER, bold = true), Ui.lp(top = Ui.dp(this, 8)))
-        laptopStatus = Ui.text(this, "", 14f, Ui.PILL_TEXT)
-        paintStatus()
-        card.addView(laptopStatus, Ui.lp(top = Ui.dp(this, 4)))
-        val lat = prefs.lastLatencyMs
-        if (lat > 0) card.addView(Ui.text(this, "Last dictation: text back ${"%.1f".format(lat / 1000.0)} s after you stopped", 12f, Ui.MUTED).apply { typeface = Ui.mono(this@MainActivity) }, Ui.lp(top = Ui.dp(this, 6)))
-        val row = Ui.horizontal(this)
-        row.addView(Ui.pill(this, "Test") { Laptop.set(Laptop.Status.CHECKING); Laptop.check(this) })
-        row.addView(Ui.pill(this, "Pair again") { startActivity(Intent(this, PairActivity::class.java)) },
-            Ui.lp(-2).apply { marginStart = Ui.dp(this@MainActivity, 8) })
-        row.addView(Ui.pill(this, "Unpair") { confirmUnpair() }, Ui.lp(-2).apply { marginStart = Ui.dp(this@MainActivity, 8) })
-        card.addView(row, Ui.lp(top = Ui.dp(this, 14)))
-        return card
+        state.setTextColor(if (on) Ui.LIME else Ui.MUTED)
     }
 
-    private fun tryCard(): View {
-        val card = Ui.card(this)
-        card.addView(Ui.sectionTitle(this, "Try it"))
-        val row = Ui.horizontal(this)
-        val mic = MicButton(this).apply {
-            setOnClickListener { Dictation.toggle(this@MainActivity, packageName, this@MainActivity) }
-            contentDescription = "Try dictation"
+    /** The big switch. Asks for what's missing first. */
+    fun setOn(on: Boolean) {
+        turningOn = false
+        if (!on) {
+            prefs.bubbleOn = false
+            prefs.snoozeUntil = 0
+            BubbleService.stop(this)
+        } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            turningOn = true
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+        } else if (!Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Allow “Display over other apps”, then switch on", Toast.LENGTH_LONG).show()
+            prefs.bubbleOn = true // comes on by itself once allowed
+            openOverlaySettings()
+        } else {
+            prefs.bubbleOn = true
+            prefs.snoozeUntil = 0
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_NOTIFY)
+            BubbleService.start(this)
         }
-        tryMic = mic
-        row.addView(mic, LinearLayout.LayoutParams(Ui.dp(this, 76), Ui.dp(this, 76)))
-        tryStatus = Ui.text(this, "Tap and say something. Tap again when you're done.", 14f, Ui.PILL_TEXT)
-        row.addView(tryStatus, Ui.lp(0, weight = 1f).apply { marginStart = Ui.dp(this@MainActivity, 14) })
-        card.addView(row, Ui.lp(top = Ui.dp(this, 10)))
-        val retry = Ui.pill(this, "↻ Retry last recording", primary = true) { Dictation.retry(this, this) }
-        retry.visibility = if (Dictation.canRetry) View.VISIBLE else View.GONE
-        retryButton = retry
-        card.addView(retry, Ui.lp(top = Ui.dp(this, 12)))
-        tryResult = Ui.text(this, lastResult ?: "", 16f, Ui.PAPER).apply {
-            setTextIsSelectable(true)
-            background = Ui.rounded(Ui.INK_DEEP, Ui.dp(this@MainActivity, 14).toFloat())
-            val pd = Ui.dp(this@MainActivity, 14); setPadding(pd, pd, pd, pd)
-            visibility = if (text.isNullOrEmpty()) View.GONE else View.VISIBLE
-            setOnClickListener { copy(text.toString()) }
-        }
-        card.addView(tryResult, Ui.lp(top = Ui.dp(this, 12)))
-        return card
+        paintHeader()
+        home.refresh()
     }
 
-    private fun setupCard(): View {
-        val card = Ui.card(this)
-        card.addView(Ui.sectionTitle(this, "Ways to dictate"))
+    fun snooze(until: Long) {
+        prefs.snoozeUntil = until
+        BubbleService.start(this)
+    }
+
+    fun wake() = snooze(0)
+
+    /** The bubble's look changed in Settings. */
+    fun refreshBubble() { if (BubbleService.running) BubbleService.start(this) }
+
+    private fun openOverlaySettings() =
+        startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_MIC && turningOn && grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) setOn(true)
+        turningOn = false
+        refreshAll()
+    }
+
+    fun steps(): List<SetupStep> {
         val micOk = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        card.addView(step("Microphone", if (micOk) "Allowed" else "Needed for everything", micOk, if (micOk) null else "Allow") {
-            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 2)
-        })
-        card.addView(Ui.divider(this), Ui.lp(h = 1))
-        val imeOn = imeEnabled()
-        card.addView(step("Voice keyboard", if (imeOn) "On. Use the 🌐 key or the keyboard button to switch to it." else "A keyboard with a big mic. Works in every app.",
-            imeOn, if (imeOn) "Switch" else "Turn on") {
-            if (imeOn) (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
-            else startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-        })
-        card.addView(Ui.divider(this), Ui.lp(h = 1))
         val overlayOk = Settings.canDrawOverlays(this)
-        card.addView(step("Floating bubble", if (overlayOk) "Allowed to float over other apps" else "Needs “Display over other apps”",
-            overlayOk, if (overlayOk) null else "Allow") {
-            startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
-        })
-        card.addView(Ui.switchRow(this, "Show the bubble", "A mic that floats over every app", prefs.bubbleOn && overlayOk) { on ->
-            if (on && !Settings.canDrawOverlays(this)) {
-                Toast.makeText(this, "Allow “Display over other apps” first", Toast.LENGTH_LONG).show()
-                startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:$packageName".toUri()))
-                return@switchRow
-            }
-            prefs.bubbleOn = on
-            if (on) {
-                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 3)
-                BubbleService.start(this)
-            } else BubbleService.stop(this)
-        })
-        card.addView(Ui.divider(this), Ui.lp(h = 1))
         val a11yOn = a11yEnabled()
-        card.addView(step("Bubble types for you", if (a11yOn) "On. Bubble text goes straight into the box you're in."
-            else "Without it, bubble text is copied for you to paste. If Android says it's restricted: App info → ⋮ → Allow restricted settings.",
-            a11yOn, if (a11yOn) null else "Turn on") {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        })
-        return card
+        val imeOn = imeEnabled()
+        return listOf(
+            SetupStep("Microphone", if (micOk) "Allowed" else "Needed for everything", micOk, if (micOk) null else "Allow", true) {
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
+            },
+            SetupStep("Floating bubble", if (overlayOk) "Allowed to float over other apps" else "Needs “Display over other apps”",
+                overlayOk, if (overlayOk) null else "Allow", true) { openOverlaySettings() },
+            SetupStep("Bubble types for you", if (a11yOn) "On. Text goes straight into the box you're in."
+                else "Without it the text is copied for you to paste. If Android says it's restricted: App info → ⋮ → Allow restricted settings.",
+                a11yOn, if (a11yOn) null else "Turn on", true) { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+            SetupStep("Voice keyboard", if (imeOn) "On. Use the 🌐 key or the keyboard button to switch to it." else "Optional: a keyboard with a big mic.",
+                imeOn, if (imeOn) "Switch" else "Turn on", false) {
+                if (imeOn) (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).showInputMethodPicker()
+                else startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+            },
+        )
     }
 
-    private fun step(title: String, detail: String, ok: Boolean, action: String?, onAction: () -> Unit): View {
-        val row = Ui.horizontal(this).apply { setPadding(0, Ui.dp(this@MainActivity, 10), 0, Ui.dp(this@MainActivity, 10)) }
-        val dot = Ui.text(this, if (ok) "✓" else "○", 16f, if (ok) Ui.GREEN else Ui.MUTED, bold = true).apply { gravity = Gravity.CENTER }
+    fun stepRow(step: SetupStep): View {
+        val row = Ui.horizontal(this).apply { setPadding(0, Ui.dp(context, 10), 0, Ui.dp(context, 10)) }
+        val dot = Ui.text(this, if (step.ok) "✓" else "○", 16f, if (step.ok) Ui.GREEN else Ui.AMBER, bold = true).apply { gravity = Gravity.CENTER }
         row.addView(dot, LinearLayout.LayoutParams(Ui.dp(this, 26), -2))
         val col = Ui.vertical(this)
-        col.addView(Ui.text(this, title, 15f, Ui.PAPER))
-        col.addView(Ui.text(this, detail, 13f, Ui.MUTED), Ui.lp(top = Ui.dp(this, 2)))
+        col.addView(Ui.text(this, step.title, 15f, Ui.PAPER))
+        col.addView(Ui.text(this, step.detail, 12.5f, Ui.MUTED), Ui.lp(top = Ui.dp(this, 2)))
         row.addView(col, Ui.lp(0, weight = 1f))
-        if (action != null) row.addView(Ui.pill(this, action, primary = !ok) { onAction() }, Ui.lp(-2).apply { marginStart = Ui.dp(this@MainActivity, 8) })
+        if (step.action != null) row.addView(Ui.pill(this, step.action, primary = !step.ok) { step.run() },
+            Ui.lp(-2).apply { marginStart = Ui.dp(this@MainActivity, 8) })
         return row
     }
 
-    private fun cleanupCard(): View {
-        val card = Ui.card(this)
-        card.addView(Ui.sectionTitle(this, "Text clean-up"))
-        val explain = Ui.text(this, modeExplain(prefs.mode), 13f, Ui.MUTED)
-        card.addView(Ui.segmented(this, listOf("clean" to "Clean", "polish" to "AI polish", "raw" to "Raw"), prefs.mode) {
-            prefs.mode = it; explain.text = modeExplain(it)
-        }, Ui.lp(top = Ui.dp(this, 10)))
-        card.addView(explain, Ui.lp(top = Ui.dp(this, 8)))
-        card.addView(Ui.switchRow(this, "Keep a copy on the laptop", "Off: phone dictations stay on this phone only. On: also saved on the laptop, in a separate list from your PC dictations.",
-            prefs.keepOnLaptop) { prefs.keepOnLaptop = it }, Ui.lp(top = Ui.dp(this, 6)))
-        val fbAvail = PhoneFallback.available(this)
-        card.addView(Ui.switchRow(this, "Use this phone when the laptop is off",
-            if (fbAvail) "Uses the phone's offline speech recogniser. The audio stays on this phone."
-            else "This phone has no offline speech recogniser (needs Android 13+). Your recording is kept so you can retry.",
-            prefs.phoneFallback && fbAvail) { prefs.phoneFallback = it })
-        card.addView(Ui.switchRow(this, "Smart spacing", "Adds a space before your text when needed", prefs.smartSpacing) { prefs.smartSpacing = it })
-        card.addView(Ui.switchRow(this, "Hold to talk on the keyboard", "Hold the mic while you speak, let go to send", prefs.holdToTalk) { prefs.holdToTalk = it })
-        card.addView(Ui.switchRow(this, "Vibrate on start and stop", null, prefs.haptics) { prefs.haptics = it })
-        card.addView(Ui.switchRow(this, "Keep history on this phone", "Your last 200 dictations, below", prefs.saveHistory) { prefs.saveHistory = it })
-        return card
+    /** A scrolling page with a column in it. */
+    fun scrollPage(): Pair<ScrollView, LinearLayout> {
+        val column = Ui.vertical(this).apply {
+            val p = Ui.dp(context, 16)
+            setPadding(p, Ui.dp(context, 8), p, Ui.dp(context, 24))
+            clipToPadding = false
+        }
+        val scroll = ScrollView(this).apply { addView(column); isFillViewport = true }
+        return scroll to column
     }
 
-    private fun modeExplain(m: String) = when (m) {
-        "polish" -> "The laptop's AI (Qwen) smooths wording and grammar when it has graphics memory to spare; otherwise it does Clean."
-        "raw" -> "Exactly what Whisper heard, no changes."
-        else -> "Removes ums and repeats, handles “scratch that”, fixes punctuation and capitals. Same rules as on your PC."
-    }
-
-    private fun bubbleCard(): View {
-        val card = Ui.card(this)
-        card.addView(Ui.sectionTitle(this, "Bubble look"))
-        val holder = FrameLayout(this)
-        val pv = PillView(this).apply {
-            accent = prefs.bubbleColor; alpha = prefs.bubbleOpacity / 100f
-            capsule = Ui.dp(this@MainActivity, prefs.bubbleSize * 0.72f); dot = Ui.GREEN
-        }
-        holder.addView(pv, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
-        holder.background = Ui.rounded(Ui.INK_DEEP, Ui.dp(this, 14).toFloat())
-        card.addView(holder, Ui.lp(h = Ui.dp(this, 110), top = Ui.dp(this, 10)))
-        card.addView(Ui.slider(this, "Size", 40, 84, prefs.bubbleSize, { "$it dp" }) { v ->
-            prefs.bubbleSize = v
-            pv.capsule = Ui.dp(this, v * 0.72f)
-            refreshBubble()
-        }, Ui.lp(top = Ui.dp(this, 8)))
-        card.addView(Ui.slider(this, "See-through when idle", 30, 100, prefs.bubbleOpacity, { "$it%" }) { v ->
-            prefs.bubbleOpacity = v; pv.alpha = v / 100f; refreshBubble()
-        })
-        card.addView(Ui.text(this, "Accent", 15f, Ui.PAPER), Ui.lp(top = Ui.dp(this, 6)))
-        val swatches = Ui.horizontal(this)
-        val dots = ArrayList<View>()
-        fun paint() {
-            Ui.SWATCHES.forEachIndexed { i, col ->
-                dots[i].background = Ui.rounded(col, Ui.dp(this, 16).toFloat(), if (col == prefs.bubbleColor) Ui.dp(this, 3) else 0, Ui.PAPER)
-            }
-        }
-        Ui.SWATCHES.forEach { col ->
-            val dot = View(this).apply {
-                contentDescription = "Accent colour"
-                setOnClickListener { prefs.bubbleColor = col; pv.accent = col; paint(); refreshBubble() }
-            }
-            dots.add(dot)
-            swatches.addView(dot, LinearLayout.LayoutParams(Ui.dp(this, 32), Ui.dp(this, 32)).apply { marginEnd = Ui.dp(this@MainActivity, 10) })
-        }
-        paint()
-        card.addView(swatches, Ui.lp(top = Ui.dp(this, 8)))
-        return card
-    }
-
-    private fun refreshBubble() { if (BubbleService.running) BubbleService.start(this) }
-
-    private fun historyCard(): View {
-        val card = Ui.card(this)
-        val head = Ui.horizontal(this)
-        head.addView(Ui.sectionTitle(this, "On this phone"), Ui.lp(0, weight = 1f))
-        val items = History(this).all()
-        if (items.isNotEmpty()) head.addView(Ui.text(this, "Clear", 13f, Ui.PERIWINKLE, bold = true).apply {
-            setOnClickListener { History(this@MainActivity).clear(); build() }
-        })
-        card.addView(head)
-        if (items.isEmpty()) {
-            card.addView(Ui.text(this, "Your phone dictations will show here. They never appear in the laptop's history unless you turn on “Keep a copy on the laptop”.",
-                13f, Ui.MUTED), Ui.lp(top = Ui.dp(this, 8)))
-            return card
-        }
-        items.take(20).forEach { item ->
-            val col = Ui.vertical(this).apply {
-                setPadding(0, Ui.dp(this@MainActivity, 10), 0, Ui.dp(this@MainActivity, 10))
-                setOnClickListener { copy(item.text) }
-            }
-            col.addView(Ui.text(this, item.text, 15f, Ui.PAPER).apply { maxLines = 4 })
-            val meta = DateUtils.getRelativeTimeSpanString(item.time).toString() +
-                (if (item.app.isNotEmpty() && item.app != packageName) " · ${appLabel(item.app)}" else "") +
-                (if (item.where == "phone") " · on phone" else " · ${"%.1f".format(item.ms / 1000.0)} s")
-            col.addView(Ui.text(this, meta, 11f, Ui.MUTED).apply { typeface = Ui.mono(this@MainActivity) }, Ui.lp(top = Ui.dp(this, 3)))
-            card.addView(col)
-        }
-        return card
-    }
-
-    // --- helpers ---------------------------------------------------------------------------------------------
-
-    private fun appLabel(pkg: String): String = try {
-        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
-    } catch (e: Exception) { pkg.substringAfterLast('.') }
-
-    private fun copy(text: String) {
+    fun copy(text: String, note: String = "Copied") {
         if (text.isEmpty()) return
         (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Wisperno", text))
-        if (Build.VERSION.SDK_INT < 33) Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
+        if (Build.VERSION.SDK_INT < 33 || note != "Copied") Toast.makeText(this, note, Toast.LENGTH_SHORT).show()
     }
+
+    fun appLabel(pkg: String): String = try {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    } catch (e: Exception) { pkg.substringAfterLast('.') }
 
     private fun imeEnabled(): Boolean =
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).enabledInputMethodList.any { it.packageName == packageName }
@@ -322,42 +277,61 @@ class MainActivity : Activity(), Dictation.Listener {
         return list.split(':').any { it.startsWith("$packageName/") }
     }
 
-    private fun confirmUnpair() {
-        AlertDialog.Builder(this, R.style.DialogTheme)
-            .setTitle("Unpair from ${prefs.pairing?.laptopName}?")
-            .setMessage("This phone forgets the laptop's key. To stop the laptop accepting this phone too, remove it under Phone in Wisperno Pro.")
-            .setPositiveButton("Unpair") { _, _ -> prefs.pairing = null; build() }
-            .setNegativeButton("Cancel", null)
-            .show()
+    companion object {
+        const val TAB_HOME = 0
+        const val TAB_HISTORY = 1
+        const val TAB_SETTINGS = 2
+        const val EXTRA_TAB = "tab"
+        private const val REQ_MIC = 2
+        private const val REQ_NOTIFY = 3
+    }
+}
+
+/** The bottom tabs, with a highlight that slides to the chosen one. */
+class NavBar(activity: MainActivity, items: List<Pair<Int, String>>, onPick: (Int) -> Unit) {
+    val view = FrameLayout(activity).apply { setBackgroundColor(Ui.INK_DEEP) }
+    private val indicator = View(activity).apply { background = Ui.rounded(0x33A9C6FF, Ui.dp(activity, 16).toFloat()) }
+    private val icons = ArrayList<ImageView>()
+    private val labels = ArrayList<TextView>()
+    private var selected = 0
+    private var placed = false
+
+    init {
+        val c = activity
+        view.addView(indicator, FrameLayout.LayoutParams(Ui.dp(c, 60), Ui.dp(c, 30)).apply { topMargin = Ui.dp(c, 8) })
+        val row = Ui.horizontal(c)
+        items.forEachIndexed { i, (res, name) ->
+            val item = Ui.vertical(c).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(0, Ui.dp(c, 12), 0, Ui.dp(c, 8))
+                setOnClickListener { onPick(i) }
+                isFocusable = true
+            }
+            val icon = Ui.icon(c, res, Ui.MUTED)
+            val label = Ui.text(c, name, 11.5f, Ui.MUTED, bold = true)
+            item.addView(icon, LinearLayout.LayoutParams(Ui.dp(c, 22), Ui.dp(c, 22)))
+            item.addView(label, Ui.lp(-2, top = Ui.dp(c, 6)))
+            icons.add(icon); labels.add(label)
+            row.addView(item, Ui.lp(0, weight = 1f))
+        }
+        view.addView(row)
+        view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> place(animate = false) }
     }
 
-    private fun paintStatus() {
-        laptopStatus?.text = "● ${Laptop.describe()}"
-        laptopStatus?.setTextColor(when (Laptop.status) {
-            Laptop.Status.OFFLINE, Laptop.Status.REFUSED, Laptop.Status.LOADING -> Ui.AMBER
-            Laptop.Status.READY, Laptop.Status.ASLEEP -> Ui.GREEN
-            else -> Ui.PILL_TEXT
-        })
+    fun select(index: Int) {
+        selected = index
+        icons.forEachIndexed { i, v -> v.imageTintList = android.content.res.ColorStateList.valueOf(if (i == index) Ui.PERIWINKLE else Ui.MUTED) }
+        labels.forEachIndexed { i, v -> v.setTextColor(if (i == index) Ui.PAPER else Ui.MUTED) }
+        place(animate = placed)
     }
 
-    // --- Dictation.Listener ---------------------------------------------------------------------------------
-
-    override fun onState(state: MicButton.State, message: String) {
-        tryMic?.state = state
-        tryStatus?.text = message
-        retryButton?.visibility = if (Dictation.canRetry) View.VISIBLE else View.GONE
-    }
-
-    override fun onLevel(level: Float) { tryMic?.level = level }
-
-    override fun onText(text: String) {
-        lastResult = text
-        tryResult?.text = text
-        tryResult?.visibility = View.VISIBLE
-        tryResult?.postDelayed({ if (!isDestroyed) build() }, 1500)
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        build()
+    private fun place(animate: Boolean) {
+        if (view.width == 0) return
+        val cell = view.width / icons.size
+        val x = (cell * selected + (cell - indicator.layoutParams.width) / 2).toFloat()
+        indicator.animate().cancel()
+        if (animate) indicator.animate().translationX(x).setDuration(260).setInterpolator(DecelerateInterpolator(1.8f)).start()
+        else indicator.translationX = x
+        placed = true
     }
 }

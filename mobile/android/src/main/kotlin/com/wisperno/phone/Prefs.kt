@@ -74,7 +74,7 @@ class Prefs(context: Context) {
         set(v) = sp.edit {putString("mode", v)}
 
     var keepOnLaptop: Boolean
-        get() = sp.getBoolean("keepOnLaptop", false)
+        get() = sp.getBoolean("keepOnLaptop", true)
         set(v) = sp.edit {putBoolean("keepOnLaptop", v)}
 
     var phoneFallback: Boolean
@@ -93,6 +93,17 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("smartSpacing", true)
         set(v) = sp.edit {putBoolean("smartSpacing", v)}
 
+    /** How many of the newest recordings keep their audio (pinned and favourite ones always do). 0 = none. */
+    var keepRecordings: Int
+        get() = sp.getInt("keepRecordings", 5)
+        set(v) = sp.edit {putInt("keepRecordings", v)}
+
+    /** While this is in the future the bubble is hidden. */
+    var snoozeUntil: Long
+        get() = sp.getLong("snoozeUntil", 0)
+        set(v) = sp.edit {putLong("snoozeUntil", v)}
+
+    /** Wisperno's on/off switch: the floating mic and its background service. */
     var bubbleOn: Boolean
         get() = sp.getBoolean("bubbleOn", false)
         set(v) = sp.edit {putBoolean("bubbleOn", v)}

@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
@@ -33,20 +34,17 @@ class Recorder(
         rec.startRecording()
         thread = Thread({
             val buf = ByteArray(CHUNK)
+            var got = 0
             try {
+                // Read in 20 ms frames so the waveform moves 50 times a second; send in 100 ms chunks.
                 while (running) {
-                    var got = 0
-                    while (got < CHUNK && running) {
-                        val n = rec.read(buf, got, CHUNK - got)
-                        if (n <= 0) break
-                        got += n
-                    }
-                    if (got > 0) {
-                        val chunk = buf.copyOf(got)
-                        onLevel(level(chunk))
-                        onChunk(chunk)
-                    }
+                    val n = rec.read(buf, got, minOf(FRAME, CHUNK - got))
+                    if (n <= 0) break
+                    onLevel(level(buf, got, n))
+                    got += n
+                    if (got == CHUNK) { onChunk(buf.copyOf()); got = 0 }
                 }
+                if (got > 0) onChunk(buf.copyOf(got))
             } finally {
                 try { rec.stop() } catch (_: Exception) {}
                 rec.release()
@@ -59,10 +57,12 @@ class Recorder(
         thread = Thread({
             var at = 0
             while (running) {
-                Thread.sleep(100)
                 val chunk = if (at < pcm.size) pcm.copyOfRange(at, minOf(at + CHUNK, pcm.size)) else ByteArray(CHUNK)
                 at += CHUNK
-                onLevel(level(chunk))
+                for (from in chunk.indices step FRAME) {
+                    Thread.sleep(20)
+                    onLevel(level(chunk, from, minOf(FRAME, chunk.size - from)))
+                }
                 onChunk(chunk)
             }
         }, "wisperno-test-audio").apply { start() }
@@ -75,19 +75,22 @@ class Recorder(
         thread = null
     }
 
-    private fun level(pcm: ByteArray): Float {
+    /** 0..1 loudness for the waveform: the PC pill's curve, with the phone mic's hiss gated out. */
+    private fun level(pcm: ByteArray, from: Int, length: Int): Float {
         var sum = 0.0
-        val n = pcm.size / 2
+        val n = length / 2
         for (i in 0 until n) {
-            val s = ((pcm[2 * i + 1].toInt() shl 8) or (pcm[2 * i].toInt() and 0xff)).toShort().toDouble()
+            val at = from + 2 * i
+            val s = ((pcm[at + 1].toInt() shl 8) or (pcm[at].toInt() and 0xff)).toShort().toDouble()
             sum += s * s
         }
         val rms = sqrt(sum / maxOf(1, n)) / 32768.0
-        return (rms * 6).toFloat().coerceIn(0f, 1f)
+        return ((rms - 0.004).coerceAtLeast(0.0) * 30).pow(0.7).toFloat().coerceAtMost(1f)
     }
 
     companion object {
         const val RATE = 16000
         const val CHUNK = 3200 // 100 ms
+        private const val FRAME = 640 // 20 ms
     }
 }
