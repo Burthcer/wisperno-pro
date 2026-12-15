@@ -257,6 +257,47 @@ class EndToEndTest {
         await("deleted") { "Sailor" !in names() }
     }
 
+    @Test fun starredTransformsComeFirstEverywhere() {
+        val before = fetchTransforms().map { it.id }
+        assertTrue("concise starts out in the middle", before.first() != "tone_concise")
+        app.startActivity(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_TRANSFORMS)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        scrollTo(By.desc("Make Concise a favourite")).click()
+        val until = System.currentTimeMillis() + 10_000
+        while (Transforms.all(app).first().id != "tone_concise" && System.currentTimeMillis() < until) Thread.sleep(200)
+        assertEquals("tone_concise", Transforms.all(app).first().id)
+        repeat(5) { device.findObject(By.scrollable(true))?.scroll(Direction.UP, 1f) } // it moved to the top
+        assertNotNull("the card shows its star", device.wait(Until.findObject(By.desc("Remove Concise from favourites")), 5_000))
+        instr.runOnMainSync { Transforms.toggleFavourite(app, "tone_concise") }
+        assertEquals(before, Transforms.all(app).map { it.id })
+    }
+
+    @Test fun anUnreachableLaptopSaysWhy() {
+        prefs.pairing = pairing.copy(port = 9)
+        instr.runOnMainSync { Laptop.check(app) }
+        val until = System.currentTimeMillis() + 20_000
+        while (Laptop.status != Laptop.Status.OFFLINE && System.currentTimeMillis() < until) Thread.sleep(200)
+        assertEquals(Laptop.Status.OFFLINE, Laptop.status)
+        assertTrue("reason: ${Laptop.detail}", Laptop.detail.length > 20)
+        assertTrue(Laptop.describe(), Laptop.describe().endsWith("Tap to try again."))
+        val heard = dictate()
+        assertTrue("dictation error says why: ${heard.error}", heard.error.contains(Laptop.detail))
+    }
+
+    @Test fun speedAndBatterySettingAndSetupChecklist() {
+        app.startActivity(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_SETTINGS)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        prefs.checkMode = "quick"
+        scrollTo(By.text("Only when used")).click()
+        val until = System.currentTimeMillis() + 5_000
+        while (prefs.checkMode != "saver" && System.currentTimeMillis() < until) Thread.sleep(100)
+        assertEquals("saver", prefs.checkMode)
+        assertEquals(0L, prefs.checkEveryMs)
+        prefs.checkMode = "quick"
+        assertEquals(60_000L, prefs.checkEveryMs)
+        assertNotNull("setup checklist with a fix-next button", scrollTo(By.text(Pattern.compile("Fix next: .*"))))
+    }
+
     @Test fun selectedTextFromAnyAppIsRewritten() {
         fetchTransforms()
         val menu = app.packageManager.queryIntentActivities(Intent(Intent.ACTION_PROCESS_TEXT).setType("text/plain"), 0)
@@ -371,6 +412,16 @@ class EndToEndTest {
             val rewritten = device.wait(Until.findObject(By.desc("Test text box")
                 .text(Pattern.compile("(?s)[^a-z]*MEETING NOTES[^a-z]*"))), 30_000)
             assertNotNull("rewritten: ${device.findObject(By.desc("Test text box"))?.text}", rewritten)
+
+            // ...and it can be taken back: hold the bubble, tap Undo, and the spoken words are in the box again
+            Thread.sleep(2000)
+            val again = device.findObject(By.desc("Wisperno dictate")).visibleBounds
+            device.swipe(again.centerX(), again.centerY(), again.centerX(), again.centerY(), 160)
+            val undo = device.wait(Until.findObject(By.text("Undo last rewrite")), 5_000)
+            assertNotNull("undo row", undo)
+            undo.click()
+            assertNotNull("old text back: ${device.findObject(By.desc("Test text box"))?.text}",
+                device.wait(Until.findObject(By.desc("Test text box").text(Pattern.compile("(?s)(?=.*(?i:meeting notes))(?=.*[a-z]{3}).*"))), 15_000))
         } finally {
             run("settings delete secure enabled_accessibility_services")
         }

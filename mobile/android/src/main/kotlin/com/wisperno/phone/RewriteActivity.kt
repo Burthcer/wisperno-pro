@@ -42,6 +42,7 @@ class RewriteActivity : Activity() {
                             getSystemService(ClipboardManager::class.java)!!.setPrimaryClip(ClipData.newPlainText("Wisperno", out))
                             Toast.makeText(this, "Copied the new text", Toast.LENGTH_SHORT).show()
                         } else {
+                            RewriteUndo.remember(text, out)
                             setResult(RESULT_OK, Intent().putExtra(Intent.EXTRA_PROCESS_TEXT, out))
                         }
                         finish()

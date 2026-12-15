@@ -26,8 +26,8 @@ class TransformsPage(private val app: MainActivity) : Page {
     override fun refresh() {
         column.removeAllViews()
         val items = Transforms.all(app)
-        column.addView(Ui.text(app, "Tap one and your dictation is written that way. To rewrite text that's already " +
-            "typed, select it in any app and choose Wisperno, or hold the bubble.", 13f, Ui.MUTED))
+        column.addView(Ui.text(app, "Tap one and your dictation is written that way. Star the ones you use most: they come first " +
+            "everywhere. To rewrite text that's already typed, select it in any app and choose Wisperno, or hold the bubble.", 13f, Ui.MUTED))
         if (items.isEmpty()) {
             val why = when {
                 app.prefs.pairing == null -> "Pair with your laptop to get its transforms."
@@ -49,6 +49,10 @@ class TransformsPage(private val app: MainActivity) : Page {
         val head = Ui.horizontal(app)
         head.addView(Ui.text(app, t.name, 16f, Ui.PAPER, bold = true), Ui.lp(0, weight = 1f))
         if (on) head.addView(Ui.text(app, "IN USE", 11f, Ui.LIME).apply { typeface = Ui.mono(app, 600) })
+        val fav = Transforms.isFavourite(app, t.id)
+        head.addView(Ui.chip(app, if (fav) "★" else "☆", on = fav) { Transforms.toggleFavourite(app, t.id); refresh() }
+            .apply { contentDescription = if (fav) "Remove ${t.name} from favourites" else "Make ${t.name} a favourite" },
+            Ui.lp(-2).apply { marginStart = d(10) })
         if (!t.locked) head.addView(Ui.chip(app, "Edit") { edit(t) }.apply { contentDescription = "Edit ${t.name}" },
             Ui.lp(-2).apply { marginStart = d(10) })
         card.addView(head)

@@ -82,7 +82,7 @@ class DictationIme : InputMethodService(), Dictation.Listener {
         val offline = Laptop.status == Laptop.Status.OFFLINE
         status?.text = when {
             p == null -> "Open Wisperno to pair with your laptop"
-            offline -> "Can't reach ${p.laptopName} right now"
+            offline -> Laptop.detail.ifEmpty { "Can't reach ${p.laptopName} right now" }
             prefs.holdToTalk -> "Hold the mic and talk · ${p.laptopName}"
             else -> "Tap the mic and talk · ${p.laptopName}"
         }

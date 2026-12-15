@@ -44,7 +44,7 @@ class Prefs(context: Context) {
         set(v) {
             sp.edit {
                 if (v == null) {
-                    listOf("laptop", "hosts", "port", "device", "key", "lastHost", "paired", "transforms", "transformsRev").forEach { remove(it) }
+                    listOf("laptop", "hosts", "port", "device", "key", "lastHost", "paired", "transforms", "transformsRev", "favourites").forEach { remove(it) }
                 } else {
                     putString("laptop", v.laptopName).putString("hosts", v.hosts.joinToString("\n"))
                         .putInt("port", v.port).putString("device", v.deviceId).putString("key", wrap(v.key))
@@ -81,6 +81,20 @@ class Prefs(context: Context) {
     var transformsRev: String
         get() = sp.getString("transformsRev", "")!!
         set(v) = sp.edit {putString("transformsRev", v)}
+
+    /** Ids of the transforms you starred: they come first in every picker. */
+    var favourites: Set<String>
+        get() = sp.getString("favourites", "")!!.split(",").filter { it.isNotBlank() }.toSet()
+        set(v) = sp.edit {putString("favourites", v.joinToString(","))}
+
+    /** How often the bubble asks the laptop if it's there: "quick" (every minute), "balanced" (5 min), "saver" (never on its own). */
+    var checkMode: String
+        get() = sp.getString("checkMode", "quick")!!
+        set(v) = sp.edit {putString("checkMode", v)}
+
+    /** Milliseconds between the bubble's own checks; 0 = only when something else asks. */
+    val checkEveryMs: Long
+        get() = when (checkMode) { "balanced" -> 300_000L; "saver" -> 0L; else -> 60_000L }
 
     var keepOnLaptop: Boolean
         get() = sp.getBoolean("keepOnLaptop", true)

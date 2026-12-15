@@ -4,7 +4,7 @@ You talk into your phone, your laptop writes it up with Wisperno's Whisper, and 
 on your phone in whatever app you're typing in. Your voice goes only to your own laptop, over
 Tailscale, encrypted with a key that only your phone and your laptop have.
 
-**You need:** the laptop on with **Wisperno Pro** running (version 1.11.0 or newer), and Tailscale on both
+**You need:** the laptop on with **Wisperno Pro** running (version 1.12.0 or newer), and Tailscale on both
 devices (same account).
 
 ---
@@ -22,7 +22,7 @@ That's all. It stays on every time Wisperno Pro runs.
 
 1. **Tailscale:** install Tailscale from the Play Store, sign in with the same account as the
    laptop, and switch it on.
-2. **Install the app:** copy `Wisperno-Phone-0.4.0.apk` to the phone (Google Drive, Quick Share
+2. **Install the app:** copy `Wisperno-Phone-0.5.0.apk` to the phone (Google Drive, Quick Share
    or a USB cable) and tap it.
    - If asked, allow **Install unknown apps** for the app you opened it from (Files, Drive...).
    - If Play Protect warns about an unknown app, tap **More details → Install anyway**. It's
@@ -86,12 +86,23 @@ They use the laptop's AI.
   it's behind **⋮**) and choose **Wisperno**, then pick one. Or hold the bubble and pick one under
   **Rewrite what's in the box** (needs **Wisperno typing** on; with nothing selected it rewrites the whole box).
 - **From History:** the sparkle button rewrites an old dictation. What you said stays under **As heard**.
+- **Star your favourites:** the ☆ on a transform's card. Starred ones come first in every picker, marked ★.
+- **Undo a rewrite:** hold the bubble and tap **Undo last rewrite** (it's there for 15 minutes). If the box
+  can't be reached, the old text is copied for you to paste.
 - **Add your own:** **Transforms** tab → **+ New transform**, give it a name and say what it should do.
   It appears on the laptop too, and the other way round. **Edit** changes one; your own ones can be deleted.
   (The built-in ones can be edited; **Reset to defaults** on the laptop puts them back.)
 
 The first time, open Wisperno with the laptop on so the list can arrive. If you turned on **Wisperno
 typing** before this version, it stays on.
+
+## When the laptop can't be reached
+
+The app says why, in plain words: your phone has no internet, Tailscale is off on the phone, the laptop is
+off or asleep, or the laptop is on but Wisperno Pro isn't running. Tap **Try again** on Home when you've
+fixed it. **Settings → Speed and battery** sets how often the bubble checks (every minute, every 5
+minutes, or only when you use it) and shows how fast your last dictation came back. **Settings → Setup
+checklist** shows what's still off, with a **Fix next** button.
 
 ## Everyday use
 
