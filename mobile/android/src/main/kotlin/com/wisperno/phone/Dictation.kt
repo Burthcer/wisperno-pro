@@ -185,7 +185,7 @@ object Dictation {
                         Laptop.set(Laptop.Status.READY)
                         // Asked for AI polish but got the plain rules: the laptop's graphics card had no room.
                         val note = if (prefs.mode == "polish" && res.str("cleanup") == "rules") " · no room for AI polish, used Clean" else ""
-                        deliver(res.str("text").trim(), ms, "laptop", res.num("seconds"), note)
+                        deliver(res.str("text").trim(), ms, "laptop", res.num("seconds"), note, res.str("raw"))
                         return
                     } catch (e: LinkException) {
                         problem = e.message // the laptop answered and said no: asking again won't help
@@ -241,14 +241,15 @@ object Dictation {
             ui(MicButton.State.ERROR, if (keep) "$why Your words are saved: tap Retry." else why)
         }
 
-        private fun deliver(text: String, ms: Long, where: String, seconds: Double, extra: String = "") {
+        private fun deliver(text: String, ms: Long, where: String, seconds: Double, extra: String = "", raw: String = "") {
             held = null
             done()
             if (text.isEmpty()) {
                 ui(MicButton.State.IDLE, if (seconds < 0.4) "That was too short to catch." else "Didn't hear any words.")
                 return
             }
-            if (prefs.saveHistory) History(ctx).add(History.Item(System.currentTimeMillis(), text, take.app, ms, where))
+            if (prefs.saveHistory) History(ctx).add(
+                History.Item(System.currentTimeMillis(), text, take.app, ms, where, raw, seconds), take.pcm(), prefs.keepRecordings)
             main.post {
                 listener.onText(text)
                 val note = if (where == "phone") " (on this phone)" else extra

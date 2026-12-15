@@ -19,6 +19,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Switch
@@ -127,6 +128,23 @@ object Ui {
             setOnClickListener { onClick(it) }
         }
 
+    /** A small tappable choice. */
+    fun chip(c: Context, label: String, on: Boolean = false, click: () -> Unit): TextView =
+        text(c, label, 13f, if (on) NAVY else PAPER, bold = true).apply {
+            gravity = Gravity.CENTER
+            val r = dp(c, 12).toFloat()
+            background = ripple(if (on) rounded(PERIWINKLE, r) else rounded(PILL, r, dp(c, 1), PILL_BORDER))
+            setPadding(dp(c, 10), dp(c, 9), dp(c, 10), dp(c, 9))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { click() }
+        }
+
+    fun icon(c: Context, res: Int, color: Int): ImageView = ImageView(c).apply {
+        setImageResource(res)
+        imageTintList = ColorStateList.valueOf(color)
+    }
+
     fun sectionTitle(c: Context, s: String): TextView = text(c, s.uppercase(), 11.5f, PERIWINKLE).apply {
         typeface = mono(c, 600)
         letterSpacing = 0.1f
@@ -220,7 +238,7 @@ class MicButton(context: Context) : View(context) {
 
     /** 0..1 loudness, drives the ring while listening. */
     var level: Float = 0f
-        set(v) { field = field * 0.5f + v.coerceIn(0f, 1f) * 0.5f; invalidate() }
+        set(v) { val to = v.coerceIn(0f, 1f); field += (to - field) * (if (to > field) 0.5f else 0.15f); invalidate() }
 
     var fillColor: Int = Ui.PERIWINKLE
         set(v) { field = v; invalidate() }

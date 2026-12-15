@@ -135,6 +135,51 @@ class EndToEndTest {
         }
     }
 
+    @Test fun retranscribeRunsTheSavedRecordingAgain() {
+        dictate()
+        val item = History(app).all().first()
+        assertTrue("recording kept", History(app).audio(item.time).exists())
+        val done = CountDownLatch(1)
+        var text = ""
+        var error = ""
+        instr.runOnMainSync { Redo.start(app, item) { t, e -> text = t ?: ""; error = e ?: ""; done.countDown() } }
+        assertTrue("no answer", done.await(90, TimeUnit.SECONDS))
+        assertTrue("got: $text $error", spoken.matcher(text).matches())
+        assertEquals(listOf(item.time), History(app).all().map { it.time })
+    }
+
+    // --- the on/off switch, the panel and snooze ----------------------------------------------------------------
+
+    @Test fun switchHoldPanelSnoozeAndWake() {
+        run("appops set ${app.packageName} SYSTEM_ALERT_WINDOW allow")
+        run("pm grant ${app.packageName} android.permission.POST_NOTIFICATIONS")
+        prefs.bubbleOn = false
+        prefs.snoozeUntil = 0
+        val bubble = By.desc("Wisperno dictate")
+        openApp()
+        device.wait(Until.findObject(By.desc("Wisperno off")), 10_000).click()
+        assertNotNull("bubble on", device.wait(Until.findObject(bubble), 10_000))
+
+        device.pressHome()
+        Thread.sleep(1200)
+        val at = device.findObject(bubble).visibleBounds
+        device.swipe(at.centerX(), at.centerY(), at.centerX(), at.centerY(), 160) // held, not moved
+        assertNotNull("panel", device.wait(Until.findObject(By.text("Snooze the bubble")), 5_000))
+        device.findObject(By.text("1 hour")).click()
+        assertTrue("snoozed", device.wait(Until.gone(bubble), 8_000))
+        assertTrue(prefs.snoozeUntil > System.currentTimeMillis() + 50 * 60_000)
+
+        openApp()
+        device.wait(Until.findObject(By.text("Wake now")), 10_000).click()
+        assertNotNull("bubble back", device.wait(Until.findObject(bubble), 10_000))
+        device.findObject(By.desc("Wisperno on")).click()
+        assertTrue("off", device.wait(Until.gone(bubble), 8_000))
+        assertTrue(!prefs.bubbleOn)
+    }
+
+    private fun openApp() = app.startActivity(Intent(app, MainActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+
     // --- pairing ------------------------------------------------------------------------------------------------
 
     @Test fun pairingByPastedCode() {

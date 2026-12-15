@@ -83,6 +83,14 @@ object Laptop {
         else -> Ui.MUTED
     }
 
+    fun short(): String = when (status) {
+        Status.READY, Status.ASLEEP -> "Laptop connected"
+        Status.LOADING -> "Laptop loading"
+        Status.OFFLINE -> "Can't reach the laptop"
+        Status.REFUSED -> "Pair again"
+        else -> "Checking the laptop…"
+    }
+
     fun describe(): String = when (status) {
         Status.READY -> "Connected · speech engine ready"
         Status.LOADING -> "Connected · speech engine loading"

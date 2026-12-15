@@ -93,8 +93,10 @@ class LinkClient(
         return recv()
     }
 
-    fun start(id: String, mode: String, style: String, keepOnPc: Boolean, app: String) {
-        send(mapOf("op" to "start", "id" to id, "mode" to mode, "style" to style, "keep_on_pc" to keepOnPc, "app" to app))
+    /** [careful] asks the laptop for its slower method (re-transcribe). Older laptops ignore it. */
+    fun start(id: String, mode: String, style: String, keepOnPc: Boolean, app: String, careful: Boolean = false) {
+        send(mapOf("op" to "start", "id" to id, "mode" to mode, "style" to style, "keep_on_pc" to keepOnPc, "app" to app) +
+            if (careful) mapOf("careful" to true) else emptyMap())
     }
 
     /** PCM 16-bit little-endian, 16 kHz, mono. */

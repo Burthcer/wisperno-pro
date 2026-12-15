@@ -7,10 +7,12 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
@@ -22,19 +24,27 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.widget.TextView
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import java.util.concurrent.CopyOnWriteArraySet
 import kotlin.math.abs
 
 /**
  * The floating bubble, the phone version of the PC app's pill. Tap it in any app to start, tap again to
  * stop (the x cancels); the text is typed into the box you're in (needs "Wisperno typing" turned on in
  * Accessibility), or copied for you to paste. Drag it anywhere; it tucks against the nearest edge.
- * Long-press for Clean / AI polish / Raw, retry and the app. The dot says whether the laptop answers.
+ * Hold it and let go for the panel: on/off, clean-up, snooze, history. The dot says whether the laptop answers.
+ *
+ * Snoozing hides the bubble but keeps the service (and its notification): Android wouldn't let a
+ * microphone service start again by itself.
  */
 class BubbleService : Service(), Dictation.Listener {
     private lateinit var wm: WindowManager
@@ -44,6 +54,7 @@ class BubbleService : Service(), Dictation.Listener {
     private var label: TextView? = null
     private var labelLp: WindowManager.LayoutParams? = null
     private var menu: View? = null
+    private var foreground = false
     private val handler = Handler(Looper.getMainLooper())
     private var onRight = true
 
@@ -57,47 +68,89 @@ class BubbleService : Service(), Dictation.Listener {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    /** Handler delays don't run while the phone sleeps, so a finished snooze is also noticed when the screen wakes. */
+    private val screenOn = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) { if (foreground) refresh() }
+    }
+    private val wake = Runnable { refresh() }
+
     override fun onCreate() {
         super.onCreate()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         prefs = Prefs(this)
+        ContextCompat.registerReceiver(this, screenOn, IntentFilter(Intent.ACTION_SCREEN_ON), ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_HIDE) {
-            prefs.bubbleOn = false
-            stopSelf()
+            turnOff()
             return START_NOT_STICKY
         }
-        try {
-            startInForeground()
-        } catch (e: Exception) {
-            // Android only lets a microphone service start while you're in the app with the mic allowed.
-            stopSelf(); return START_NOT_STICKY
+        if (intent?.action == ACTION_WAKE) prefs.snoozeUntil = 0
+        if (!foreground) {
+            try {
+                startInForeground()
+                foreground = true
+            } catch (e: Exception) {
+                // Android only lets a microphone service start while you're in the app with the mic allowed.
+                stopSelf(); return START_NOT_STICKY
+            }
         }
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return START_NOT_STICKY }
-        if (bubble == null) {
-            addViews()
-            Laptop.listen(showStatus)
-            Laptop.watch(this)
-            handler.post(poll)
-        } else applyLook()
         running = true
+        Laptop.listen(showStatus)
+        Laptop.watch(this)
+        refresh()
         // Not sticky: after a reboot or if Android kills it, the bubble comes back next time you open the app.
         return START_NOT_STICKY
     }
 
-    override fun onDestroy() {
-        running = false
-        handler.removeCallbacksAndMessages(null)
-        Laptop.forget(showStatus)
-        if (Dictation.busy) Dictation.cancel()
-        closeMenu()
+    /** Shows the bubble, or keeps it hidden while snoozed. */
+    private fun refresh() {
+        handler.removeCallbacks(wake)
+        val left = prefs.snoozeUntil - System.currentTimeMillis()
+        if (left > 0) {
+            removeViews()
+            handler.postDelayed(wake, left)
+        } else {
+            prefs.snoozeUntil = 0
+            if (bubble == null) {
+                addViews()
+                handler.removeCallbacks(poll)
+                handler.post(poll)
+            } else applyLook()
+        }
+        getSystemService(NotificationManager::class.java)!!.notify(NOTIF_ID, notification())
+        changed()
+    }
+
+    private fun turnOff() {
+        prefs.bubbleOn = false
+        prefs.snoozeUntil = 0
+        stopSelf()
+        changed()
+    }
+
+    private fun removeViews() {
+        handler.removeCallbacks(poll)
+        if (Dictation.busy && bubble != null) Dictation.cancel()
+        closeMenu(animate = false)
         bubble?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         label?.let { try { wm.removeView(it) } catch (_: Exception) {} }
         bubble = null; label = null
+    }
+
+    override fun onDestroy() {
+        running = false
+        removeViews()
+        handler.removeCallbacksAndMessages(null)
+        Laptop.forget(showStatus)
+        unregisterReceiver(screenOn)
+        changed()
         super.onDestroy()
     }
+
+    private fun changed() { Handler(Looper.getMainLooper()).post { listeners.forEach { it() } } }
 
     /** The screen turned: keep the pill on it. */
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -109,21 +162,28 @@ class BubbleService : Service(), Dictation.Listener {
     private fun startInForeground() {
         val nm = getSystemService(NotificationManager::class.java)!!
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Floating mic", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "Shown while the Wisperno bubble is on screen"
+            description = "Shown while Wisperno is on"
             setShowBadge(false)
         })
+        if (Build.VERSION.SDK_INT >= 30) startForeground(NOTIF_ID, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        else startForeground(NOTIF_ID, notification())
+    }
+
+    private fun notification(): Notification {
+        fun action(label: String, what: String, code: Int) = Notification.Action.Builder(null, label,
+            PendingIntent.getService(this, code, Intent(this, BubbleService::class.java).setAction(what), PendingIntent.FLAG_IMMUTABLE)).build()
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val hide = PendingIntent.getService(this, 1, Intent(this, BubbleService::class.java).setAction(ACTION_HIDE), PendingIntent.FLAG_IMMUTABLE)
-        val n = Notification.Builder(this, CHANNEL)
+        val snoozed = prefs.snoozeUntil > System.currentTimeMillis()
+        val b = Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_mic)
-            .setContentTitle("Wisperno bubble is on")
-            .setContentText("Tap to dictate. Long-press for clean-up options.")
+            .setContentTitle(if (snoozed) "Bubble snoozed until ${Snooze.clock(this, prefs.snoozeUntil)}" else "Wisperno is on")
+            .setContentText(if (snoozed) "It comes back by itself." else "Tap the bubble to dictate. Hold it for options.")
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "Hide bubble", hide).build())
+            .setOnlyAlertOnce(true)
             .setOngoing(true)
-            .build()
-        if (Build.VERSION.SDK_INT >= 30) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-        else startForeground(NOTIF_ID, n)
+        if (snoozed) b.addAction(action("Show now", ACTION_WAKE, 2))
+        b.addAction(action("Turn off", ACTION_HIDE, 1))
+        return b.build()
     }
 
     private fun screenWidth() = resources.displayMetrics.widthPixels
@@ -132,6 +192,7 @@ class BubbleService : Service(), Dictation.Listener {
     private fun addViews() {
         val b = PillView(this).apply { contentDescription = "Wisperno dictate" }
         b.capsule = Ui.dp(this, prefs.bubbleSize * 0.72f)
+        b.onShape = { applyLook() }
         val lp = WindowManager.LayoutParams(b.desiredWidth(), b.desiredHeight(), WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT).apply {
@@ -141,8 +202,10 @@ class BubbleService : Service(), Dictation.Listener {
             y = if (prefs.bubbleY >= 0) prefs.bubbleY else screenHeight() / 3
         }
         attachTouch(b, lp)
+        b.scaleX = 0.4f; b.scaleY = 0.4f; b.alpha = 0f
         wm.addView(b, lp)
         bubble = b; bubbleLp = lp
+        b.animate().scaleX(1f).scaleY(1f).setDuration(260).setInterpolator(OvershootInterpolator(1.6f)).start()
 
         val t = Ui.text(this, "", 13f, Ui.PAPER, bold = true).apply {
             val r = Ui.dp(this@BubbleService, 14).toFloat()
@@ -168,8 +231,9 @@ class BubbleService : Service(), Dictation.Listener {
         b.accent = prefs.bubbleColor
         b.dot = Laptop.dotColour()
         b.capsule = Ui.dp(this, prefs.bubbleSize * 0.72f)
-        b.alpha = if (b.mode == PillView.Mode.IDLE) prefs.bubbleOpacity / 100f else 1f
+        b.animate().alpha(if (b.mode == PillView.Mode.IDLE) prefs.bubbleOpacity / 100f else 1f).setDuration(200).start()
         val w = b.desiredWidth()
+        b.anchorRight = onRight
         if (onRight) lp.x += lp.width - w
         lp.width = w; lp.height = b.desiredHeight()
         lp.x = lp.x.coerceIn(0, maxOf(0, screenWidth() - w))
@@ -188,17 +252,26 @@ class BubbleService : Service(), Dictation.Listener {
     private fun attachTouch(v: PillView, lp: WindowManager.LayoutParams) {
         val slop = ViewConfiguration.get(this).scaledTouchSlop
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var dragging = false; var held = false
-        val longPress = Runnable { if (!dragging && !Dictation.busy) { held = true; openMenu() } }
+        // Held still long enough: it lifts (and buzzes). Let go for the panel, or move to carry it.
+        val longPress = Runnable {
+            if (!dragging && !Dictation.busy) {
+                held = true
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                v.animate().scaleX(1.12f).scaleY(1.12f).setDuration(140).start()
+            }
+        }
+        fun settle() = v.animate().scaleX(1f).scaleY(1f).setDuration(160).start()
         v.setOnTouchListener { _, e ->
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = e.rawX; downY = e.rawY; startX = lp.x; startY = lp.y; dragging = false; held = false
                     closeMenu()
-                    handler.postDelayed(longPress, 500)
+                    v.animate().scaleX(0.94f).scaleY(0.94f).setDuration(80).start()
+                    handler.postDelayed(longPress, 350)
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = e.rawX - downX; val dy = e.rawY - downY
-                    if (!held && !dragging && (abs(dx) > slop || abs(dy) > slop)) { dragging = true; handler.removeCallbacks(longPress) }
+                    if (!dragging && (abs(dx) > slop || abs(dy) > slop)) { dragging = true; handler.removeCallbacks(longPress) }
                     if (dragging) {
                         lp.x = (startX + dx).toInt(); lp.y = (startY + dy).toInt()
                         wm.updateViewLayout(v, lp); placeLabel()
@@ -206,14 +279,20 @@ class BubbleService : Service(), Dictation.Listener {
                 }
                 MotionEvent.ACTION_UP -> {
                     handler.removeCallbacks(longPress)
-                    if (dragging) snapToEdge(v, lp) else if (!held) tap(e.x)
+                    settle()
+                    when {
+                        dragging -> snapToEdge(v, lp)
+                        held -> openMenu()
+                        else -> tap(e.x)
+                    }
                 }
-                MotionEvent.ACTION_CANCEL -> handler.removeCallbacks(longPress)
+                MotionEvent.ACTION_CANCEL -> { handler.removeCallbacks(longPress); settle() }
             }
             true
         }
-        // TalkBack users get the same tap.
+        // TalkBack users get the same tap and hold.
         v.setOnClickListener { tap(Float.MAX_VALUE) }
+        v.setOnLongClickListener { openMenu(); true }
     }
 
     private fun tap(x: Float) {
@@ -228,6 +307,7 @@ class BubbleService : Service(), Dictation.Listener {
     private fun snapToEdge(v: View, lp: WindowManager.LayoutParams) {
         val margin = Ui.dp(this, 4)
         onRight = lp.x + lp.width / 2 >= screenWidth() / 2
+        (v as PillView).anchorRight = onRight
         val target = if (onRight) screenWidth() - lp.width - margin else margin
         lp.y = lp.y.coerceIn(Ui.dp(this, 24), screenHeight() - lp.height - Ui.dp(this, 24))
         ValueAnimator.ofInt(lp.x, target).apply {
@@ -241,57 +321,69 @@ class BubbleService : Service(), Dictation.Listener {
         prefs.bubbleX = if (onRight) 1 else 0; prefs.bubbleY = lp.y
     }
 
-    // --- long-press menu ----------------------------------------------------------------------------------
+    // --- the panel -------------------------------------------------------------------------------------------
+
+    private val panelActions = object : BubblePanel.Actions {
+        override fun turnOff() = this@BubbleService.turnOff()
+        override fun snooze(until: Long) {
+            prefs.snoozeUntil = until
+            refresh()
+            Toast.makeText(this@BubbleService, "Bubble hidden until ${Snooze.clock(this@BubbleService, until)}", Toast.LENGTH_SHORT).show()
+        }
+        override fun retry() { closeMenu(); Dictation.retry(this@BubbleService, this@BubbleService) }
+        override fun open(tab: Int) {
+            closeMenu()
+            startActivity(Intent(this@BubbleService, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, tab)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        }
+    }
 
     @SuppressLint("ClickableViewAccessibility")
     private fun openMenu() {
-        closeMenu()
+        closeMenu(animate = false)
         label?.visibility = View.GONE
         val blp = bubbleLp ?: return
-        val box = Ui.vertical(this).apply {
-            val r = Ui.dp(this@BubbleService, 18).toFloat()
-            background = Ui.shadowed(this@BubbleService, Ui.rounded(Ui.INK, r, Ui.dp(this@BubbleService, 1), Ui.PILL_BORDER), r)
-            val p = Ui.dp(this@BubbleService, 8)
-            setPadding(p, p, p + Ui.dp(this@BubbleService, 3), p + Ui.dp(this@BubbleService, 4))
-        }
-        fun row(text: String, on: Boolean = false, click: () -> Unit) {
-            box.addView(Ui.text(this, text, 14f, if (on) Ui.NAVY else Ui.PAPER, bold = true).apply {
-                setPadding(Ui.dp(this@BubbleService, 16), Ui.dp(this@BubbleService, 11), Ui.dp(this@BubbleService, 16), Ui.dp(this@BubbleService, 11))
-                if (on) background = Ui.rounded(Ui.PERIWINKLE, Ui.dp(this@BubbleService, 12).toFloat())
-                setOnClickListener { closeMenu(); click() }
-            }, Ui.lp(Ui.dp(this, 190)))
-        }
-        listOf("clean", "polish", "raw").forEach { m ->
-            row(DictationIme.modeLabel(m), on = prefs.mode == m) { prefs.mode = m; say(DictationIme.modeLabel(m), 1500) }
-        }
-        box.addView(Ui.divider(this), Ui.lp(h = 1, top = Ui.dp(this, 4), bottom = Ui.dp(this, 4)))
-        if (Dictation.canRetry) row("↻ Retry last recording") { Dictation.retry(this, this) }
-        row("Open Wisperno") { startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-        row("Hide bubble") { prefs.bubbleOn = false; stopSelf() }
-
-        box.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        val mlp = WindowManager.LayoutParams(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+        val panel = BubblePanel(this, panelActions)
+        val box = panel.view
+        box.measure(View.MeasureSpec.makeMeasureSpec(panel.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
+        val below = blp.y + blp.height + Ui.dp(this, 6)
+        val fitsBelow = below + box.measuredHeight < screenHeight() - Ui.dp(this, 24)
+        val mlp = WindowManager.LayoutParams(panel.width, WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = (if (onRight) blp.x + blp.width - box.measuredWidth else blp.x).coerceAtLeast(0)
-            val below = blp.y + blp.height + Ui.dp(this@BubbleService, 6)
-            y = if (below + box.measuredHeight < screenHeight()) below else blp.y - box.measuredHeight - Ui.dp(this@BubbleService, 6)
+            x = (if (onRight) blp.x + blp.width - panel.width else blp.x).coerceIn(0, maxOf(0, screenWidth() - panel.width))
+            y = if (fitsBelow) below else maxOf(Ui.dp(this@BubbleService, 24), blp.y - box.measuredHeight - Ui.dp(this@BubbleService, 6))
         }
         box.setOnTouchListener { _, e -> if (e.actionMasked == MotionEvent.ACTION_OUTSIDE) closeMenu(); false }
+        var downX = 0f; var downY = 0f; var startX = 0; var startY = 0
+        panel.handle.setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; startX = mlp.x; startY = mlp.y }
+                MotionEvent.ACTION_MOVE -> {
+                    mlp.x = (startX + e.rawX - downX).toInt(); mlp.y = (startY + e.rawY - downY).toInt()
+                    try { wm.updateViewLayout(box, mlp) } catch (_: Exception) {}
+                }
+            }
+            true
+        }
+        // Grows out of the corner nearest the bubble.
+        box.pivotX = if (onRight) panel.width.toFloat() else 0f
+        box.pivotY = if (fitsBelow) 0f else box.measuredHeight.toFloat()
+        box.scaleX = 0.85f; box.scaleY = 0.85f; box.alpha = 0f
         wm.addView(box, mlp)
+        box.animate().scaleX(1f).scaleY(1f).alpha(1f).setDuration(200).setInterpolator(DecelerateInterpolator(1.7f)).start()
         menu = box
         Laptop.check(this)
-        handler.postDelayed(closeMenuLater, 8000)
     }
 
-    private val closeMenuLater = Runnable { closeMenu() }
-
-    private fun closeMenu() {
-        handler.removeCallbacks(closeMenuLater)
-        menu?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+    private fun closeMenu(animate: Boolean = true) {
+        val box = menu ?: return
         menu = null
+        fun remove() { try { wm.removeView(box) } catch (_: Exception) {} }
+        if (animate) box.animate().scaleX(0.9f).scaleY(0.9f).alpha(0f).setDuration(120).withEndAction { remove() }.start()
+        else remove()
     }
 
     // --- the message beside the pill ---------------------------------------------------------------------
@@ -310,13 +402,21 @@ class BubbleService : Service(), Dictation.Listener {
     private fun say(message: String, hideAfterMs: Long = 0) {
         val t = label ?: return
         handler.removeCallbacks(hideLabel)
+        t.animate().cancel()
         t.text = message
-        t.visibility = if (message.isEmpty()) View.GONE else View.VISIBLE
+        if (message.isEmpty()) t.visibility = View.GONE
+        else {
+            if (t.visibility != View.VISIBLE) { t.alpha = 0f; t.translationY = Ui.dp(this, 6).toFloat() }
+            t.visibility = View.VISIBLE
+            t.animate().alpha(1f).translationY(0f).setDuration(160).withEndAction(null).start()
+        }
         placeLabel()
         if (hideAfterMs > 0) handler.postDelayed(hideLabel, hideAfterMs)
     }
 
-    private val hideLabel = Runnable { label?.visibility = View.GONE }
+    private val hideLabel = Runnable {
+        label?.let { t -> t.animate().alpha(0f).setDuration(180).withEndAction { t.visibility = View.GONE }.start() }
+    }
     private val backToIdle = Runnable { show(PillView.Mode.IDLE) }
 
     // --- Dictation.Listener ---------------------------------------------------------------------------------
@@ -367,6 +467,9 @@ class BubbleService : Service(), Dictation.Listener {
         private const val CHANNEL = "bubble"
         private const val NOTIF_ID = 7
         const val ACTION_HIDE = "com.wisperno.phone.HIDE_BUBBLE"
+        const val ACTION_WAKE = "com.wisperno.phone.WAKE_BUBBLE"
+        /** Told (on the main thread) when it starts, stops, snoozes or wakes. */
+        val listeners = CopyOnWriteArraySet<() -> Unit>()
         @Volatile var running = false
 
         fun start(c: Context) {
