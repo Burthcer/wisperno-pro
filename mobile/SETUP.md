@@ -4,7 +4,7 @@ You talk into your phone, your laptop writes it up with Wisperno's Whisper, and 
 on your phone in whatever app you're typing in. Your voice goes only to your own laptop, over
 Tailscale, encrypted with a key that only your phone and your laptop have.
 
-**You need:** the laptop on with **Wisperno Pro** running (version 1.9.0 or newer), and Tailscale on both
+**You need:** the laptop on with **Wisperno Pro** running (version 1.10.0 or newer), and Tailscale on both
 devices (same account).
 
 ---
@@ -22,39 +22,39 @@ That's all. It stays on every time Wisperno Pro runs.
 
 1. **Tailscale:** install Tailscale from the Play Store, sign in with the same account as the
    laptop, and switch it on.
-2. **Install the app:** copy `Wisperno-Phone-0.2.0.apk` to the phone (Google Drive, Quick Share
+2. **Install the app:** copy `Wisperno-Phone-0.3.0.apk` to the phone (Google Drive, Quick Share
    or a USB cable) and tap it.
    - If asked, allow **Install unknown apps** for the app you opened it from (Files, Drive...).
    - If Play Protect warns about an unknown app, tap **More details → Install anyway**. It's
      unknown only because it's your own app and isn't on the Play Store.
-   - **Updating from 0.1.0:** just install on top; your pairing and settings stay. If the phone says
+   - **Updating an older version:** just install on top; your pairing and settings stay. If the phone says
      **App not installed**, uninstall the old Wisperno first, install again, and pair again.
 3. Open **Wisperno**, tap **Pair with laptop**, allow the camera, and point it at the QR code in
    Wisperno Pro's **Phone** tab. You'll see **Paired with <your laptop> ✓**.
    - Camera trouble? On the laptop click **Copy code**, send it to your phone (for example in a message
      to yourself), and use **Paste code instead**.
-   - The code works once and lasts 10 minutes. **Show a new code** makes another.
-4. Tap **Allow** next to **Microphone**.
-5. **Try it:** tap the mic in the app, say something, tap again. The text appears below.
+   - The code works once and lasts 10 minutes. On the laptop, **Add a phone** / **New code** makes another.
+4. Under **Finish setting up**, tap **Allow** next to **Microphone**.
+5. Tap the big mic on **Home**, say something, tap again. The text appears below.
 
 ## Part 3: dictate in any app (pick one or both)
 
 **The voice keyboard (simplest):**
-1. In the app, tap **Turn on** next to **Voice keyboard**, and switch on **Wisperno voice keyboard**.
+1. In the app, open **Settings**, tap **Turn on** next to **Voice keyboard**, and switch on **Wisperno voice keyboard**.
 2. In any app, tap a text box, then switch keyboards (the keyboard icon at the bottom of the
    screen, or long-press the space bar on Samsung's keyboard) and pick Wisperno.
 3. Tap the big mic, talk, tap again. The 🌐 key takes you back to your normal keyboard.
 
 **The floating bubble:**
 1. Tap **Allow** next to **Floating bubble** and switch on **Wisperno** under
-   *Display over other apps*. Come back and switch on **Show the bubble**.
+   *Display over other apps*. Come back and flip the switch at the top of the app to **ON**.
 2. So the bubble can type for you: tap **Turn on** next to **Bubble types for you**, then
    **Installed apps → Wisperno typing → On**.
    - If it's greyed out and says **Restricted setting**: go to **Settings → Apps → Wisperno**,
      tap **⋮** (top right) → **Allow restricted settings**, then try again. Android does this for
      apps installed outside the Play Store.
    - Without this, the bubble still works: the text is copied, and you paste it yourself.
-3. **Tap a text box first**, then tap the bubble.
+3. Leave the Wisperno app (the bubble stays out of its way), **tap a text box**, then tap the bubble.
 
 | On the bubble | What it means |
 |---|---|
@@ -63,22 +63,34 @@ That's all. It stays on every time Wisperno Pro runs.
 | Lime outline with a waveform | Listening. Tap the right side to finish, the **✕** to cancel. |
 | Three dots | Your laptop is writing it |
 | Lime tick | Typed |
-| Long-press | Clean / AI polish / Raw, Retry, open the app, hide the bubble |
+| Drag | Move it; it tucks against the nearest edge |
+| Hold, then let go | A panel: on/off, Clean / AI polish / Raw, snooze, History, Settings. Drag it by its top. |
+
+**Turning it off or snoozing it**
+- **Off:** the switch at the top of the app, the switch in the bubble's panel, **Turn off** in the
+  notification, or the Quick Settings tile (**Settings → Bubble → Add on/off tile**).
+- **Snooze** (15 minutes, 1 hour, until tomorrow 7:00): on **Home** or in the bubble's panel. It comes
+  back by itself, or tap **Wake now**.
 
 ---
 
 ## Everyday use
 
 - Laptop on with Wisperno Pro running, Tailscale on (both). That's it.
-- **Clean / AI polish / Raw** (in the app, on the keyboard's chip, or long-press the bubble): Clean
+- **Clean / AI polish / Raw** (on Home, on the keyboard's chip, or in the bubble's panel): Clean
   removes ums and repeats and fixes punctuation, like the PC app. Raw is exactly what Whisper heard.
 - **AI polish** uses the same AI as your PC dictation.
 - **If the connection drops while you're talking**, your words are kept: it reconnects and sends them
   again. If the laptop can't be reached at all, the phone's offline speech recogniser is used (lower
   quality, audio stays on the phone). If the phone has none, or you switched that off, you get a
   **↻ Retry** button. The held recording is lost if Android closes the app.
-- Your phone dictations stay on the phone. To also see them in the PC app, switch on
-  **Keep a copy on the laptop** (phone) **and** **Show phone dictations in History** (PC, Phone tab).
+- **History** (the middle tab): search, copy, **re-transcribe** (the laptop listens again, more
+  carefully), pin, favourite, delete. Tap a dictation to see it in full, and what was heard before clean-up.
+  Recordings are kept for the newest 5 and for everything pinned or favourited (**Settings** changes
+  the number).
+- **On the laptop**, your phone dictations are listed under **Phone → From your phone**, with the same
+  actions. They are never mixed into the laptop's History. Switch off **Save a copy on the laptop** in the
+  phone's Settings if you don't want that.
 - To have it ready after a restart: PC app **Settings → Startup → Start Wisperno Pro with Windows**.
 
 ## If something doesn't work
@@ -86,10 +98,10 @@ That's all. It stays on every time Wisperno Pro runs.
 | What you see | What to do |
 |---|---|
 | "Can't reach it" | Laptop awake, Wisperno Pro running, Phone tab ticked? Tailscale on, on both? |
-| "didn't recognise this phone. Pair again." | The code expired or the phone was removed: on the laptop, **Phone → Show a new code**, scan again. |
+| "didn't recognise this phone. Pair again." | The code expired or the phone was removed: on the laptop, **Phone → Add a phone**, scan again. |
 | First dictation is slow | The speech engine was still loading; the next ones are fast. |
 | "Copied" instead of typed | Tap the text box before the bubble. Check **Wisperno typing** is on (Part 3, step 2). |
-| Bubble gone after a restart | Open the Wisperno app once; it brings the bubble back. |
+| Bubble gone after a restart | Open the Wisperno app once, or tap the Quick Settings tile. |
 | Remove a phone from the laptop | **Phone** tab → **Remove** next to it. |
 
 ---
