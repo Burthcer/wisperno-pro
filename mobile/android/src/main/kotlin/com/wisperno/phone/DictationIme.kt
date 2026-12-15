@@ -26,6 +26,7 @@ class DictationIme : InputMethodService(), Dictation.Listener {
     private var mic: MicButton? = null
     private var status: TextView? = null
     private var modeChip: TextView? = null
+    private var picker: FrameLayout? = null
     private var retryChip: TextView? = null
     private val showStatus: () -> Unit = { if (!Dictation.busy) showIdle() }
     private var lastInserted: String? = null
@@ -52,7 +53,7 @@ class DictationIme : InputMethodService(), Dictation.Listener {
 
     override fun onCreateInputView(): View {
         val v = KeyboardView.build(this, this)
-        mic = v.mic; status = v.status; modeChip = v.mode; retryChip = v.retry
+        mic = v.mic; status = v.status; modeChip = v.mode; retryChip = v.retry; picker = v.picker
         return v.root
     }
 
@@ -86,7 +87,7 @@ class DictationIme : InputMethodService(), Dictation.Listener {
             else -> "Tap the mic and talk · ${p.laptopName}"
         }
         status?.setTextColor(if (offline) Ui.AMBER else Ui.PILL_TEXT)
-        modeChip?.text = modeLabel(prefs.mode)
+        modeChip?.text = Transforms.modeName(this)
         retryChip?.visibility = if (Dictation.canRetry) View.VISIBLE else View.GONE
     }
 
@@ -106,14 +107,16 @@ class DictationIme : InputMethodService(), Dictation.Listener {
         Dictation.start(this, pkg, this)
     }
 
-    fun cycleMode() {
-        prefs.mode = when (prefs.mode) { "clean" -> "polish"; "polish" -> "raw"; else -> "clean" }
-        modeChip?.text = modeLabel(prefs.mode)
-        status?.text = when (prefs.mode) {
-            "polish" -> "AI polish: the laptop's AI tidies wording when it has room"
-            "raw" -> "Raw: exactly what Whisper heard"
-            else -> "Clean: fillers and repeats removed, punctuation fixed"
-        }
+    /** The mode chip shows or hides the picker. */
+    fun pickStyle() {
+        val holder = picker ?: return
+        if (holder.visibility == View.VISIBLE) { holder.visibility = View.GONE; return }
+        holder.removeAllViews()
+        holder.addView(StylePicker.build(holder.context) {
+            modeChip?.text = Transforms.modeName(this)
+            holder.visibility = View.GONE
+        })
+        holder.visibility = View.VISIBLE
     }
 
     fun undoLast() {
@@ -192,9 +195,6 @@ class DictationIme : InputMethodService(), Dictation.Listener {
         lastInserted = out
     }
 
-    companion object {
-        fun modeLabel(m: String) = when (m) { "polish" -> "AI polish"; "raw" -> "Raw"; else -> "Clean" }
-    }
 }
 
 /** Adds a space between what's already there and the new text when it's needed. */
@@ -210,7 +210,8 @@ object Spacing {
 }
 
 /** The keyboard's views, built in code. */
-class KeyboardView private constructor(val root: View, val mic: MicButton, val status: TextView, val mode: TextView, val retry: TextView) {
+class KeyboardView private constructor(val root: View, val mic: MicButton, val status: TextView, val mode: TextView, val retry: TextView,
+                                        val picker: FrameLayout) {
     companion object {
         @SuppressLint("ClickableViewAccessibility") // the touch listener only watches; clicks still go through
         fun build(ime: DictationIme, ctx: android.content.Context): KeyboardView {
@@ -224,7 +225,7 @@ class KeyboardView private constructor(val root: View, val mic: MicButton, val s
             val top = Ui.horizontal(c)
             val status = Ui.text(c, "", 13f, Ui.PILL_TEXT).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
             top.addView(status, Ui.lp(0, weight = 1f))
-            val mode = Ui.pill(c, "Clean") { ime.cycleMode() }.apply {
+            val mode = Ui.pill(c, "Clean") { ime.pickStyle() }.apply {
                 textSize = 12f
                 setPadding(d(12), d(6), d(14), d(9))
                 minHeight = 0
@@ -238,6 +239,8 @@ class KeyboardView private constructor(val root: View, val mic: MicButton, val s
             top.addView(retry, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = d(8) })
             top.addView(mode)
             root.addView(top)
+            val picker = FrameLayout(c).apply { visibility = View.GONE }
+            root.addView(picker, Ui.lp(top = d(8)))
 
             // mic row
             val mid = FrameLayout(c)
@@ -273,7 +276,7 @@ class KeyboardView private constructor(val root: View, val mic: MicButton, val s
             Repeater.attach(del) { ime.backspace() }
             key("⏎", 1.2f) { ime.enter() }
             root.addView(bottom, Ui.lp(top = d(8)))
-            return KeyboardView(root, mic, status, mode, retry)
+            return KeyboardView(root, mic, status, mode, retry, picker)
         }
     }
 }

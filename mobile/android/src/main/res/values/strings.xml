@@ -3,5 +3,5 @@
     <string name="app_name">Wisperno</string>
     <string name="ime_name">Wisperno voice keyboard</string>
     <string name="a11y_name">Wisperno typing</string>
-    <string name="a11y_desc">Lets the Wisperno bubble type your dictation into the box you\'re in. It only acts when you finish a dictation with the bubble, and it never reads or stores what\'s on your screen.</string>
+    <string name="a11y_desc">Lets the Wisperno bubble type your dictation into the box you\'re in. It only acts when you finish a dictation with the bubble, or tap a rewrite in the bubble\'s panel, when it reads the box you\'re in to rewrite it. It never stores what\'s on your screen.</string>
 </resources>

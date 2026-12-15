@@ -358,10 +358,39 @@ class BubbleService : Service(), Dictation.Listener {
             Toast.makeText(this@BubbleService, "Bubble hidden until ${Snooze.clock(this@BubbleService, until)}", Toast.LENGTH_SHORT).show()
         }
         override fun retry() { closeMenu(); Dictation.retry(this@BubbleService, this@BubbleService) }
+        override fun rewrite(transform: Transform) {
+            closeMenu()
+            // a moment for the app underneath to be the one in front again
+            handler.postDelayed({ rewriteBox(transform) }, 250)
+        }
         override fun open(tab: Int) {
             closeMenu()
             startActivity(Intent(this@BubbleService, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, tab)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        }
+    }
+
+    /** The laptop app's wand: the selected text (or everything in the box) comes back rewritten. */
+    private fun rewriteBox(transform: Transform) {
+        if (Dictation.busy) return
+        val a11y = WisperA11yService.instance ?: return say("Turn on Wisperno typing in the app first.", 5000)
+        val target = a11y.target() ?: return say("Tap a box with some text in it first.", 4000)
+        show(PillView.Mode.WORKING)
+        say("${transform.name}…")
+        Transforms.rewrite(this, target.text, transform.id) { out, error ->
+            handler.removeCallbacks(backToIdle)
+            if (out == null) {
+                show(PillView.Mode.ERROR)
+                say(error ?: "That didn't work.", 6000)
+                handler.postDelayed(backToIdle, 6000)
+                return@rewrite
+            }
+            show(PillView.Mode.SUCCESS)
+            handler.postDelayed(backToIdle, 900)
+            if (a11y.replace(target, out)) say("") else {
+                (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Wisperno", out))
+                say("The box changed, so the new text is copied instead.", 5000)
+            }
         }
     }
 
@@ -469,7 +498,7 @@ class BubbleService : Service(), Dictation.Listener {
             MicButton.State.IDLE -> {
                 if (message.startsWith("Done")) {
                     show(PillView.Mode.SUCCESS)
-                    if (message.contains("AI polish")) say(message, 4000) else say("")
+                    if (message.contains(" · ")) say(message, 4000) else say("")
                     handler.postDelayed(backToIdle, 900)
                 } else {
                     show(PillView.Mode.IDLE)

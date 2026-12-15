@@ -112,16 +112,14 @@ class HomePage(private val app: MainActivity) : Page, Dictation.Listener {
 
     private fun cleanupCard(): View {
         val card = Ui.card(app)
-        card.addView(Ui.sectionTitle(app, "Text clean-up"))
-        val explain = Ui.text(app, explain(app.prefs.mode), 13f, Ui.MUTED)
-        card.addView(Ui.segmented(app, listOf("clean" to "Clean", "polish" to "AI polish", "raw" to "Raw"), app.prefs.mode) {
-            app.prefs.mode = it; explain.text = explain(it)
-        }, Ui.lp(top = d(10)))
+        card.addView(Ui.sectionTitle(app, "Write it as"))
+        val explain = Ui.text(app, explain(), 13f, Ui.MUTED)
+        card.addView(StylePicker.build(app) { explain.text = explain() }, Ui.lp(top = d(10)))
         card.addView(explain, Ui.lp(top = d(8)))
         return card
     }
 
-    private fun explain(mode: String) = when (mode) {
+    private fun explain() = Transforms.selected(app)?.let { "${it.about} Uses the laptop's AI." } ?: when (app.prefs.mode) {
         "polish" -> "The laptop's AI smooths wording and grammar when it has graphics memory to spare."
         "raw" -> "Exactly what was heard, no changes."
         else -> "Removes ums and repeats, handles “scratch that”, fixes punctuation and capitals."

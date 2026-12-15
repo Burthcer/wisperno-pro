@@ -93,10 +93,26 @@ class LinkClient(
         return recv()
     }
 
-    /** [careful] asks the laptop for its slower method (re-transcribe). Older laptops ignore it. */
+    /**
+     * [careful] asks the laptop for its slower method (re-transcribe). [mode] "x:<id>" writes it with that
+     * transform. Older laptops ignore both and do their usual clean-up.
+     */
     fun start(id: String, mode: String, style: String, keepOnPc: Boolean, app: String, careful: Boolean = false) {
-        send(mapOf("op" to "start", "id" to id, "mode" to mode, "style" to style, "keep_on_pc" to keepOnPc, "app" to app) +
-            if (careful) mapOf("careful" to true) else emptyMap())
+        val transform = if (mode.startsWith("x:")) mode.substring(2) else ""
+        val message = mutableMapOf<String, Any?>("op" to "start", "id" to id, "mode" to if (transform.isEmpty()) mode else "polish",
+            "style" to style, "keep_on_pc" to keepOnPc, "app" to app)
+        if (transform.isNotEmpty()) message["transform"] = transform
+        if (careful) message["careful"] = true
+        send(message)
+    }
+
+    /** One question, one answer (the transform requests). Throws [LinkException] with the laptop's reason. */
+    fun ask(message: Map<String, Any?>, timeoutMs: Int = 15000): Map<String, Any?> {
+        send(message)
+        socket?.soTimeout = timeoutMs
+        val reply = recv()
+        if (reply.str("op") == "error") throw LinkException(reply.str("message", "The laptop couldn't do that."))
+        return reply
     }
 
     /** PCM 16-bit little-endian, 16 kHz, mono. */

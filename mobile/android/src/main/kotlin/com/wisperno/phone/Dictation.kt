@@ -183,8 +183,13 @@ object Dictation {
                         val ms = SystemClock.elapsedRealtime() - stopAt
                         prefs.lastLatencyMs = ms
                         Laptop.set(Laptop.Status.READY)
-                        // Asked for AI polish but got the plain rules: the laptop's graphics card had no room.
-                        val note = if (prefs.mode == "polish" && res.str("cleanup") == "rules") " · no room for AI polish, used Clean" else ""
+                        // Asked for the AI but got the plain rules: the laptop's graphics card had no room.
+                        val note = when {
+                            res.str("cleanup") != "rules" -> ""
+                            prefs.mode == "polish" -> " · no room for AI polish, used Clean"
+                            prefs.mode.startsWith(Transforms.PREFIX) -> " · the laptop's AI couldn't do ${Transforms.modeName(ctx)}, used Clean"
+                            else -> ""
+                        }
                         deliver(res.str("text").trim(), ms, "laptop", res.num("seconds"), note, res.str("raw"))
                         return
                     } catch (e: LinkException) {
