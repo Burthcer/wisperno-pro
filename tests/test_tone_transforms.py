@@ -66,7 +66,56 @@ def test_writing_styles_share_the_tone_prompts() -> None:
     print("PASS: the Alt+V styles use the same prompts as the Transforms-hub tones.")
 
 
+def test_prompt_upgrade_keeps_edited_prompts() -> None:
+    """v1.12 adds 'fix first' rules to Grammar Correct and the tones: an untouched older prompt is upgraded, an edited one is not."""
+    from src.database import _GRAMMAR_FIX_SUFFIX, _TONE_FIX_SUFFIX
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        db = WispernoDB(os.path.join(d, "t.db"))
+        new_grammar = db.get_transform("grammar_correct")["system_prompt"]
+        assert new_grammar.endswith(_GRAMMAR_FIX_SUFFIX) and db.get_transform("tone_polite")["system_prompt"].endswith(_TONE_FIX_SUFFIX)
+        db.update_transform("grammar_correct", system_prompt=new_grammar[: -len(_GRAMMAR_FIX_SUFFIX)])  # a pre-1.12 install
+        db.update_transform("tone_casual", system_prompt="my own casual prompt")
+        with db._cursor() as cur:
+            cur.execute("DELETE FROM settings WHERE key = 'transform_prompts_v112'")
+        assert db.upgrade_transform_prompts_v112() is True
+        assert db.get_transform("grammar_correct")["system_prompt"] == new_grammar
+        assert db.get_transform("tone_casual")["system_prompt"] == "my own casual prompt"
+        assert db.upgrade_transform_prompts_v112() is False, "runs once"
+        db.close()
+    print("PASS: the prompt upgrade replaces untouched defaults and leaves edited prompts alone.")
+
+
+def test_adapter_is_off_for_transforms_only() -> None:
+    """The personal Auto-clean adapter must not shape transforms (it made them return text almost unchanged)."""
+    import src.transformer as tr
+
+    calls = []
+    fake_cpp = types.SimpleNamespace(
+        llama_adapter_lora_p_ctypes=type("A", (), {"__mul__": lambda self, n: (lambda *a: list(a))})(),
+        llama_set_adapters_lora=lambda ctx, ad, n, scales: calls.append(scales[0]) or 0,
+    )
+    t = tr.Transformer.__new__(tr.Transformer)
+    t.adapter_active, t._adapter_on = True, True
+    t.llm = types.SimpleNamespace(_lora_adapter=object(), lora_scale=1.0, _ctx=types.SimpleNamespace(ctx=0), reset=lambda: None)
+    sys.modules["llama_cpp"] = fake_cpp
+    try:
+        t._use_adapter(False)
+        t._use_adapter(False)
+        t._use_adapter(True)
+    finally:
+        del sys.modules["llama_cpp"]
+        sys.modules.setdefault("llama_cpp", types.SimpleNamespace(Llama=object))
+    assert calls == [0.0, 1.0], calls
+    t.adapter_active = False
+    t._use_adapter(False)
+    assert calls == [0.0, 1.0], "no adapter loaded: nothing to switch"
+    print("PASS: the adapter is switched off for transforms, back on for Auto-clean, and only when it changed.")
+
+
 if __name__ == "__main__":
+    test_prompt_upgrade_keeps_edited_prompts()
+    test_adapter_is_off_for_transforms_only()
     test_tone_rewrites_are_not_thrown_away()
     test_writing_styles_share_the_tone_prompts()
     test_seed_once_and_respect_choices()

@@ -138,6 +138,7 @@ class WispernoEngine(QObject):
         Choices made after this upgrade are kept. (Retired engine presets move to Smart in migrate_removed_preset.)"""
         changed = False
         self.db.upgrade_transforms_v18()
+        self.db.upgrade_transform_prompts_v112()
         # Checked every launch, not once: a config can still name a folded-away transform (e.g. "polite" -> its
         # tone_polite twin) if the database was upgraded by another copy of the app first.
         active = self.config.active_transform
