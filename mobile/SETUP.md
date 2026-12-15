@@ -22,7 +22,7 @@ That's all. It stays on every time Wisperno Pro runs.
 
 1. **Tailscale:** install Tailscale from the Play Store, sign in with the same account as the
    laptop, and switch it on.
-2. **Install the app:** copy `Wisperno-Phone-0.6.1.apk` to the phone (Google Drive, Quick Share
+2. **Install the app:** copy `Wisperno-Phone-0.6.2.apk` to the phone (Google Drive, Quick Share
    or a USB cable) and tap it.
    - If asked, allow **Install unknown apps** for the app you opened it from (Files, Drive...).
    - If Play Protect warns about an unknown app, tap **More details → Install anyway**. It's
@@ -104,6 +104,10 @@ typing** before this version, it stays on.
   picker that steps Clean → AI polish → your starred transforms (2×1), and your latest three dictations, tap one
   to copy it (2×2). A widget can't start the microphone itself (Android doesn't allow it), so you still talk to
   the bubble, the keyboard or the app.
+- **App shortcuts** (for a Samsung edge panel, or long-press the Wisperno icon): **On / off**, **Turn on**,
+  **Turn off** and **Next style**. In the edge panel's Apps list, tap the edit pencil, then pick a Wisperno
+  shortcut from the shortcut list under the app (not the app itself). Turning on shows for a blink, because Android
+  only lets the microphone service start from something on screen.
 - **Clean or AI polish?** Clean is instant and rules-only: it removes ums and repeats and fixes punctuation. AI
   polish also lets the laptop's AI smooth the wording and grammar. Home explains it too.
 - **Swearing** (Settings → Dictation): Keep, Soften (“what the fuck” → “what on earth”), f*** or Remove. Needs

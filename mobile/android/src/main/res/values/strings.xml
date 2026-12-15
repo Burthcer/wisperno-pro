@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Wisperno</string>
+    <string name="shortcut_toggle_short">On / off</string>
+    <string name="shortcut_toggle_long">Turn Wisperno on or off</string>
+    <string name="shortcut_on_short">Turn on</string>
+    <string name="shortcut_on_long">Turn Wisperno on</string>
+    <string name="shortcut_off_short">Turn off</string>
+    <string name="shortcut_off_long">Turn Wisperno off</string>
+    <string name="shortcut_style_short">Next style</string>
+    <string name="shortcut_style_long">Write it as the next style</string>
     <string name="widget_toggle">Turn the Wisperno bubble on or off</string>
     <string name="widget_style">See and change what your dictation is written as</string>
     <string name="widget_history">Your latest dictations; tap one to copy it</string>

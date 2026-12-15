@@ -61,12 +61,45 @@ class ToggleTile : TileService() {
 class TurnOnActivity : Activity() {
     override fun onResume() {
         super.onResume()
-        val prefs = Prefs(this)
-        if (Settings.canDrawOverlays(this) && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            prefs.bubbleOn = true
-            prefs.snoozeUntil = 0
-            BubbleService.start(this)
-        } else startActivity(Intent(this, MainActivity::class.java))
+        turnOn(this)
         finish()
+    }
+
+    companion object {
+        /** Android only lets the mic service start from something on screen, which is why this is an activity. */
+        fun turnOn(a: Activity) {
+            val prefs = Prefs(a)
+            if (Settings.canDrawOverlays(a) && a.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                prefs.bubbleOn = true
+                prefs.snoozeUntil = 0
+                BubbleService.start(a)
+            } else a.startActivity(Intent(a, MainActivity::class.java))
+        }
+    }
+}
+
+/**
+ * The app shortcuts (long-press the icon, or add them from an edge panel's shortcut list): on, off, switch, next style.
+ * See-through, does its job and leaves.
+ */
+class ShortcutActivity : Activity() {
+    override fun onResume() {
+        super.onResume()
+        when (intent.getStringExtra("do")) {
+            "on" -> TurnOnActivity.turnOn(this)
+            "off" -> turnOff()
+            "style" -> {
+                Widgets.next(this)
+                android.widget.Toast.makeText(this, "Writing as ${Transforms.modeName(this)}", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            else -> if (Widgets.isOn(this)) turnOff() else TurnOnActivity.turnOn(this)
+        }
+        Widgets.refresh(this)
+        finish()
+    }
+
+    private fun turnOff() {
+        Prefs(this).bubbleOn = false
+        BubbleService.stop(this)
     }
 }
