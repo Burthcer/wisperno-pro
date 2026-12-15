@@ -11,6 +11,7 @@ import asyncio
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from typing import List, Optional
 
 from link_crypto import (
@@ -23,6 +24,8 @@ from store import DeviceStore, Settings, laptop_name
 MAX_AUDIO_BYTES = 16000 * 2 * 60 * 10     # 10 minutes of 16 kHz 16-bit mono
 HANDSHAKE_TIMEOUT = 8.0
 IDLE_TIMEOUT = 120.0
+MAX_TEXT_CHARS = 20000                    # a rewrite request
+TRANSFORM_OPS = ("transforms", "transform_save", "transform_delete", "rewrite")
 
 
 class PhoneLinkServer:
@@ -122,13 +125,32 @@ class PhoneLinkServer:
         self.store.mark_seen(device.device_id, str(auth.get("name", "")) or None)
         if first_time:
             self.log(f"  New phone paired: {auth.get('name') or 'Phone'}.")
-        writer.write(with_length(session.seal_json({
-            "op": "ok", "v": PROTOCOL_VERSION, "laptop": laptop_name(), "engine": self.engine.status(),
-            "ai": self.settings.ai_polish != "never",
-        })))
+        welcome = {"op": "ok", "v": PROTOCOL_VERSION, "laptop": laptop_name(), "engine": self.engine.status(),
+                   "ai": self.settings.ai_polish != "never"}
+        rev = getattr(self.engine, "transforms_rev", None)  # optional: older phones ignore it
+        if rev is not None:
+            welcome["transforms_rev"] = rev()
+        writer.write(with_length(session.seal_json(welcome)))
         await writer.drain()
         device.name = str(auth.get("name", "")) or device.name
         return session, device
+
+    def _transform_op(self, op: str, msg: dict) -> dict:
+        """List, add, edit or delete transforms, or run one over text already typed. Runs on the engine thread."""
+        try:
+            if op == "rewrite":
+                text = str(msg.get("text", ""))
+                if not text.strip() or len(text) > MAX_TEXT_CHARS:
+                    raise ValueError("Select some text first." if not text.strip() else "That's too much text at once.")
+                self.engine.refresh_pc_data()
+                return {"op": "result", "text": self.engine.rewrite(text, str(msg.get("transform", "")))}
+            if op == "transform_save":
+                self.engine.save_transform(msg)
+            elif op == "transform_delete":
+                self.engine.delete_transform(str(msg.get("id", "")))
+            return {"op": "transforms", "rev": self.engine.transforms_rev(), "items": self.engine.transforms()}
+        except Exception as e:
+            return {"op": "error", "message": str(e)[:200]}
 
     async def _serve(self, session: Session, device, reader, writer) -> None:
         loop = asyncio.get_running_loop()
@@ -151,7 +173,8 @@ class PhoneLinkServer:
                 audio.clear()
                 job = {"id": str(msg.get("id", ""))[:64], "mode": msg.get("mode", "clean"),
                        "style": msg.get("style", "default"), "keep_on_pc": bool(msg.get("keep_on_pc", False)),
-                       "app": str(msg.get("app", ""))[:120], "careful": bool(msg.get("careful", False)), "t0": time.perf_counter()}
+                       "app": str(msg.get("app", ""))[:120], "careful": bool(msg.get("careful", False)), "transform": str(msg.get("transform", ""))[:80],
+                       "t0": time.perf_counter()}
                 if not self.engine.ready:
                     writer.write(with_length(session.seal_json({"op": "status", "engine": self.engine.status()})))
                 loop.run_in_executor(self._pool, self.engine.prepare, job["mode"])  # load while you talk
@@ -166,8 +189,9 @@ class PhoneLinkServer:
                 current, job = job, None
                 try:
                     await loop.run_in_executor(self._pool, self.engine.refresh_pc_data)
-                    args = (pcm, current["mode"], current["style"]) + ((True,) if current["careful"] else ())
-                    result = await loop.run_in_executor(self._pool, self.engine.process, *args)
+                    extra = {k: current[k] for k in ("careful", "transform") if current[k]}
+                    result = await loop.run_in_executor(
+                        self._pool, partial(self.engine.process, pcm, current["mode"], current["style"], **extra))
                 except Exception as e:
                     writer.write(with_length(session.seal_json({"op": "error", "id": current["id"], "message": str(e)[:200]})))
                     await writer.drain()
@@ -186,6 +210,9 @@ class PhoneLinkServer:
                         self.history_writer(device.name, current["app"], {**result, "pcm": pcm})
                     except Exception as e:
                         self.log(f"  Couldn't keep a copy on the laptop: {e}")
+            elif op in TRANSFORM_OPS:
+                reply = await loop.run_in_executor(self._pool, self._transform_op, op, msg)
+                writer.write(with_length(session.seal_json(reply)))
             elif op == "bye":
                 return
             else:
