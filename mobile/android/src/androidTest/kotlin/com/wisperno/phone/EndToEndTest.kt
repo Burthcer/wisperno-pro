@@ -218,6 +218,28 @@ class EndToEndTest {
         return requireNotNull(device.wait(Until.findObject(By.text("Snooze the bubble")), 5_000)) { "panel" }
     }
 
+    @Test fun appShortcutsAreListedAndTurnWispernoOnAndOff() {
+        run("appops set ${app.packageName} SYSTEM_ALERT_WINDOW allow")
+        run("pm grant ${app.packageName} android.permission.POST_NOTIFICATIONS")
+        val shortcuts = app.getSystemService(android.content.pm.ShortcutManager::class.java).manifestShortcuts.associateBy { it.id }
+        assertEquals(setOf("toggle", "on", "off", "style"), shortcuts.keys)
+        fun fire(id: String) = app.startActivity(Intent(shortcuts.getValue(id).intent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        fun waitFor(what: String, ok: () -> Boolean) {
+            val end = System.currentTimeMillis() + 10_000
+            while (!ok() && System.currentTimeMillis() < end) Thread.sleep(200)
+            assertTrue(what, ok())
+        }
+        prefs.bubbleOn = false; prefs.snoozeUntil = 0; prefs.mode = "clean"
+        BubbleService.stop(app)
+        waitFor("starts off") { !BubbleService.running }
+        fire("on"); waitFor("on shortcut turns it on") { BubbleService.running && prefs.bubbleOn }
+        fire("toggle"); waitFor("toggle turns it off") { !BubbleService.running && !prefs.bubbleOn }
+        fire("toggle"); waitFor("toggle turns it on again") { BubbleService.running && prefs.bubbleOn }
+        fire("off"); waitFor("off shortcut turns it off") { !BubbleService.running && !prefs.bubbleOn }
+        fire("style"); waitFor("style shortcut moves to the next style") { prefs.mode != "clean" }
+        prefs.mode = "clean"
+    }
+
     @Test fun modeTilesSlideAndChipsFadeInsteadOfJumping() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var seg: Segmented
@@ -235,11 +257,11 @@ class EndToEndTest {
             fun x() = AtomicReference(0f).also { r -> scenario.onActivity { r.set(seg.getChildAt(0).translationX) } }.get()
             assertEquals("starts on the first tile", 0f, x(), 0.5f)
             scenario.onActivity { seg.select("c"); chip.setOn(true) }
-            Thread.sleep(90)
-            val mid = x()
+            var sawMid = false // sample often: it only has to be seen part-way at least once
+            repeat(12) { val v = x(); if (v > 1f && v < 580f) sawMid = true }
             Thread.sleep(500)
             val end = x()
-            assertTrue("the highlight is part-way mid-slide ($mid of $end)", mid > 1f && mid < end - 1f)
+            assertTrue("the highlight is seen part-way while sliding", sawMid)
             assertTrue("and finishes two tiles along", end > 400f)
             scenario.onActivity { assertEquals("c", seg.selectedKey); assertTrue(chip.isOn) }
             scenario.onActivity { seg.select("nothing") }

@@ -36,6 +36,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
         <activity android:name=".PairActivity" android:exported="false"
@@ -61,6 +62,10 @@
         </activity>
 
         <activity android:name=".TurnOnActivity" android:exported="false" android:excludeFromRecents="true"
+            android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- What the app shortcuts (long-press menu, edge panels) run: on, off, switch or next style. -->
+        <activity android:name=".ShortcutActivity" android:exported="false" android:excludeFromRecents="true"
             android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <service android:name=".ToggleTile" android:exported="true" android:label="@string/app_name"
