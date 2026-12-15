@@ -141,21 +141,25 @@ object StylePicker {
     fun build(c: Context, onPick: () -> Unit = {}): LinearLayout {
         val box = Ui.vertical(c)
         val prefs = Prefs(c)
+        // "Polish" is what AI polish already does to speech; it is only offered for rewriting typed text.
+        val items = Transforms.all(c).filter { it.id != "polish" }
+        lateinit var seg: Segmented
+        lateinit var flow: FlowLayout
+        // The views stay; only their highlight moves, so a pick slides and fades instead of jumping.
         fun paint() {
-            box.removeAllViews()
-            box.addView(Ui.segmented(c, listOf("clean" to "Clean", "polish" to "AI polish", "raw" to "Raw"), prefs.mode) {
-                prefs.mode = it; paint(); onPick()
-            })
-            // "Polish" is what AI polish already does to speech; it is only offered for rewriting typed text.
-            val items = Transforms.all(c).filter { it.id != "polish" }
-            if (items.isEmpty()) return
-            box.addView(chipFlow(c, items, on = { Transforms.PREFIX + it.id == prefs.mode }) {
-                val mode = Transforms.PREFIX + it.id
-                prefs.mode = if (prefs.mode == mode) "clean" else mode
-                paint(); onPick()
-            }, Ui.lp(top = Ui.dp(c, 10)))
+            seg.select(prefs.mode)
+            items.forEachIndexed { i, t -> (flow.getChildAt(i) as Chip).setOn(Transforms.PREFIX + t.id == prefs.mode) }
         }
-        paint()
+        seg = Ui.segmented(c, listOf("clean" to "Clean", "polish" to "AI polish", "raw" to "Raw"), prefs.mode) {
+            prefs.mode = it; paint(); onPick()
+        }
+        box.addView(seg)
+        flow = chipFlow(c, items, on = { Transforms.PREFIX + it.id == prefs.mode }) {
+            val mode = Transforms.PREFIX + it.id
+            prefs.mode = if (prefs.mode == mode) "clean" else mode
+            paint(); onPick()
+        }
+        if (items.isNotEmpty()) box.addView(flow, Ui.lp(top = Ui.dp(c, 10)))
         return box
     }
 

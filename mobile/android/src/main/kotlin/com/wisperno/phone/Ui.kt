@@ -129,16 +129,8 @@ object Ui {
         }
 
     /** A small tappable choice. */
-    fun chip(c: Context, label: String, on: Boolean = false, click: () -> Unit): TextView =
-        text(c, label, 13f, if (on) NAVY else PAPER, bold = true).apply {
-            gravity = Gravity.CENTER
-            val r = dp(c, 12).toFloat()
-            background = ripple(if (on) rounded(PERIWINKLE, r) else rounded(PILL, r, dp(c, 1), PILL_BORDER))
-            setPadding(dp(c, 10), dp(c, 9), dp(c, 10), dp(c, 9))
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { click() }
-        }
+    fun chip(c: Context, label: String, on: Boolean = false, click: () -> Unit): Chip =
+        Chip(c, label, on).apply { setOnClickListener { click() } }
 
     fun icon(c: Context, res: Int, color: Int): ImageView = ImageView(c).apply {
         setImageResource(res)
@@ -170,33 +162,8 @@ object Ui {
     }
 
     /** A row of equal "segment" choices; returns the container. */
-    fun segmented(c: Context, options: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit): LinearLayout {
-        val box = horizontal(c).apply {
-            background = rounded(INK_DEEP, dp(c, 14).toFloat())
-            val p = dp(c, 4)
-            setPadding(p, p, p, p)
-        }
-        val views = ArrayList<TextView>()
-        fun paint(sel: String) {
-            options.forEachIndexed { i, (key, _) ->
-                val on = key == sel
-                views[i].background = if (on) rounded(PERIWINKLE, dp(c, 10).toFloat()) else null
-                views[i].setTextColor(if (on) NAVY else PILL_TEXT)
-            }
-        }
-        options.forEach { (key, label) ->
-            val t = text(c, label, 13.5f, PILL_TEXT, bold = true).apply {
-                gravity = Gravity.CENTER
-                maxLines = 1 // a label never wraps and never touches the edge of its pill
-                setPadding(dp(c, 8), dp(c, 11), dp(c, 8), dp(c, 11))
-                setOnClickListener { paint(key); onPick(key) }
-            }
-            views.add(t)
-            box.addView(t, lp(0, weight = 1f))
-        }
-        paint(selected)
-        return box
-    }
+    fun segmented(c: Context, options: List<Pair<String, String>>, selected: String, onPick: (String) -> Unit): Segmented =
+        Segmented(c, options, selected, onPick)
 
     fun slider(c: Context, title: String, min: Int, max: Int, value: Int, fmt: (Int) -> String, onChange: (Int) -> Unit): LinearLayout {
         val col = vertical(c)
