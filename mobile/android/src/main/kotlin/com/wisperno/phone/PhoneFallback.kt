@@ -27,16 +27,23 @@ object PhoneFallback {
         if (Build.VERSION.SDK_INT < 33 || !available(context) || pcm.size < 3200) { main.post { onDone(null) }; return }
         main.post {
             var finished = false
-            fun finish(text: String?) { if (!finished) { finished = true; onDone(text) } }
+            val heard = ArrayList<String>() // one entry per stretch between your pauses
+            fun best(b: Bundle?) = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim().orEmpty()
+            // Whatever ends the session (done, error, timeout), what was already heard is never thrown away.
+            fun finish(last: String = "") {
+                if (finished) return
+                finished = true
+                if (last.isNotEmpty()) heard.add(last)
+                onDone(heard.joinToString(" ").replaceFirstChar { it.uppercase() }.ifEmpty { null })
+            }
             val rec = try { SpeechRecognizer.createOnDeviceSpeechRecognizer(context) } catch (e: Exception) { null }
-            if (rec == null) { finish(null); return@post }
+            if (rec == null) { finish(); return@post }
             val pipe = ParcelFileDescriptor.createPipe()
             rec.setRecognitionListener(object : RecognitionListener {
-                override fun onResults(results: Bundle?) {
-                    val t = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    rec.destroy(); finish(t?.trim()?.replaceFirstChar { it.uppercase() })
-                }
-                override fun onError(error: Int) { rec.destroy(); finish(null) }
+                override fun onResults(results: Bundle?) { rec.destroy(); finish(best(results)) }
+                override fun onSegmentResults(segmentResults: Bundle) { best(segmentResults).takeIf { it.isNotEmpty() }?.let(heard::add) }
+                override fun onEndOfSegmentedSession() { rec.destroy(); finish() }
+                override fun onError(error: Int) { rec.destroy(); finish() }
                 override fun onReadyForSpeech(params: Bundle?) {}
                 override fun onBeginningOfSpeech() {}
                 override fun onRmsChanged(rmsdB: Float) {}
@@ -51,19 +58,21 @@ object PhoneFallback {
                 putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_CHANNEL_COUNT, 1)
                 putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
                 putExtra(RecognizerIntent.EXTRA_AUDIO_SOURCE_SAMPLING_RATE, Recorder.RATE)
-                putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, false)
+                // keep going through pauses until the recording ends, instead of stopping at the first one
+                putExtra(RecognizerIntent.EXTRA_SEGMENTED_SESSION, RecognizerIntent.EXTRA_AUDIO_SOURCE)
             }
             try {
                 rec.startListening(intent)
             } catch (e: Exception) {
-                rec.destroy(); finish(null); return@post
+                rec.destroy(); finish(); return@post
             }
             Thread {
                 try {
                     ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { it.write(pcm) }
                 } catch (_: Exception) {}
             }.start()
-            main.postDelayed({ try { rec.destroy() } catch (_: Exception) {}; finish(null) }, 20000)
+            // longer recordings get longer: their own length (16 kHz, 16-bit) on top of 20 seconds
+            main.postDelayed({ try { rec.destroy() } catch (_: Exception) {}; finish() }, 20_000L + pcm.size / 32)
         }
     }
 }
