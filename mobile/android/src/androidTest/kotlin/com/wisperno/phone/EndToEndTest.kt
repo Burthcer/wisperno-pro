@@ -240,6 +240,27 @@ class EndToEndTest {
         prefs.mode = "clean"
     }
 
+    @Test fun onOffAppIconIsInTheAppListAndFlipsWisperno() {
+        run("appops set ${app.packageName} SYSTEM_ALERT_WINDOW allow")
+        run("pm grant ${app.packageName} android.permission.POST_NOTIFICATIONS")
+        val icon = app.packageManager.queryIntentActivities(
+            Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(app.packageName), 0)
+            .map { it.activityInfo }.firstOrNull { it.name.endsWith("OnOffIcon") }
+        assertTrue("a second icon \"Wisperno on/off\" is in the app list (so an edge panel can hold it)", icon != null)
+        fun waitFor(what: String, ok: () -> Boolean) {
+            val end = System.currentTimeMillis() + 10_000
+            while (!ok() && System.currentTimeMillis() < end) Thread.sleep(200)
+            assertTrue(what, ok())
+        }
+        prefs.bubbleOn = false; prefs.snoozeUntil = 0
+        BubbleService.stop(app)
+        waitFor("starts off") { !BubbleService.running }
+        val tap = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            .setClassName(app.packageName, icon!!.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        app.startActivity(tap); waitFor("tapping the icon turns it on") { BubbleService.running && prefs.bubbleOn }
+        app.startActivity(tap); waitFor("tapping again turns it off") { !BubbleService.running && !prefs.bubbleOn }
+    }
+
     @Test fun quickPanelTileIsOfferedAndTurnsWispernoOnAndOff() {
         run("appops set ${app.packageName} SYSTEM_ALERT_WINDOW allow")
         run("pm grant ${app.packageName} android.permission.POST_NOTIFICATIONS")

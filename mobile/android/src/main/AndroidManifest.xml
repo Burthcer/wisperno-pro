@@ -68,6 +68,16 @@
         <activity android:name=".ShortcutActivity" android:exported="false" android:excludeFromRecents="true"
             android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <!-- A second icon in the app list that flips Wisperno on/off. Samsung's edge panel Apps list takes any app icon,
+             while its Tasks list only takes Samsung's own apps, so this is the way onto an edge panel. -->
+        <activity-alias android:name=".OnOffIcon" android:targetActivity=".ShortcutActivity" android:exported="true"
+            android:label="Wisperno on/off" android:icon="@drawable/ic_shortcut_on" android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
         <service android:name=".ToggleTile" android:exported="true" android:label="@string/app_name"
             android:icon="@drawable/ic_stat_mic"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
