@@ -56,7 +56,7 @@ object Transforms {
         return if (mode.startsWith(PREFIX)) all(c).firstOrNull { PREFIX + it.id == mode } else null
     }
 
-    fun modeName(c: Context): String = selected(c)?.name ?: when (Prefs(c).mode) {
+    fun modeName(c: Context): String = selected(c)?.name ?: PhoneRules.byMode(Prefs(c).mode)?.name ?: when (Prefs(c).mode) {
         "polish" -> "AI polish"; "raw" -> "Raw"; else -> "Clean"
     }
 
@@ -136,30 +136,64 @@ object RewriteUndo {
     fun clear() { last = null }
 }
 
+/** Auto / Laptop / Phone only: one tap decides where your words are worked out. */
+object WherePicker {
+    fun explain(where: String) = when (where) {
+        "phone" -> "Everything happens on this phone and the laptop is never looked for, so there is no waiting."
+        "laptop" -> "Always tries the laptop first, even if it just failed."
+        else -> "Uses the laptop. If it just couldn't be reached, goes straight to the phone instead of waiting."
+    }
+
+    fun build(c: Context, onPick: () -> Unit = {}): Segmented {
+        val prefs = Prefs(c)
+        return Ui.segmented(c, listOf("auto" to "Auto", "laptop" to "Laptop", "phone" to "Phone only"), prefs.runOn) {
+            prefs.runOn = it
+            Laptop.check(c)
+            onPick()
+        }.apply { contentDescription = "Where it runs" }
+    }
+}
+
 /** Clean / AI polish / Raw, with the laptop's transforms under them. Exactly one of all of these is on. */
 object StylePicker {
-    fun build(c: Context, onPick: () -> Unit = {}): LinearLayout {
+    fun build(c: Context, compact: Boolean = false, onPick: () -> Unit = {}): LinearLayout {
         val box = Ui.vertical(c)
         val prefs = Prefs(c)
         // "Polish" is what AI polish already does to speech; it is only offered for rewriting typed text.
         val items = Transforms.all(c).filter { it.id != "polish" }
+        // Phone only: AI polish is dimmed and says why, and the laptop's transforms are left out.
+        val phoneOnly = prefs.runOn == "phone"
+        fun needsLaptop() = android.widget.Toast.makeText(c, "That needs the laptop. Switch to Auto or Laptop.",
+            android.widget.Toast.LENGTH_SHORT).show()
         lateinit var seg: Segmented
         lateinit var flow: FlowLayout
+        lateinit var rules: FlowLayout
         // The views stay; only their highlight moves, so a pick slides and fades instead of jumping.
         fun paint() {
             seg.select(prefs.mode)
             items.forEachIndexed { i, t -> (flow.getChildAt(i) as Chip).setOn(Transforms.PREFIX + t.id == prefs.mode) }
+            PhoneRules.all.forEachIndexed { i, r -> (rules.getChildAt(i) as Chip).setOn(PhoneRules.PREFIX + r.id == prefs.mode) }
         }
-        seg = Ui.segmented(c, listOf("clean" to "Clean", "polish" to "AI polish", "raw" to "Raw"), prefs.mode) {
-            prefs.mode = it; paint(); onPick()
-        }
-        box.addView(seg)
-        flow = chipFlow(c, items, on = { Transforms.PREFIX + it.id == prefs.mode }) {
-            val mode = Transforms.PREFIX + it.id
+        fun pick(mode: String) {
             prefs.mode = if (prefs.mode == mode) "clean" else mode
             paint(); onPick()
         }
-        if (items.isNotEmpty()) box.addView(flow, Ui.lp(top = Ui.dp(c, 10)))
+        seg = Ui.segmented(c, listOf("clean" to "Clean", "polish" to "AI polish", "raw" to "Raw"), prefs.mode) {
+            if (phoneOnly && it == "polish") { needsLaptop(); seg.select(prefs.mode) } else { prefs.mode = it; paint(); onPick() }
+        }
+        if (phoneOnly) seg.dim("polish")
+        box.addView(seg)
+        flow = chipFlow(c, items, on = { Transforms.PREFIX + it.id == prefs.mode }) { pick(Transforms.PREFIX + it.id) }
+        if (items.isNotEmpty() && !phoneOnly) box.addView(flow, Ui.lp(top = Ui.dp(c, 10))) // they need the laptop
+        rules = FlowLayout(c)
+        PhoneRules.all.forEach { r ->
+            rules.addView(Ui.chip(c, r.name, on = PhoneRules.PREFIX + r.id == prefs.mode) { pick(PhoneRules.PREFIX + r.id) })
+        }
+        // In the bubble's small panel they only show when they matter, so the recent history stays in view.
+        if (!compact || phoneOnly || prefs.mode.startsWith(PhoneRules.PREFIX)) {
+            box.addView(Ui.text(c, "Simple styles (on the phone, no AI)", 11.5f, Ui.MUTED), Ui.lp(top = Ui.dp(c, 10)))
+            box.addView(rules, Ui.lp(top = Ui.dp(c, 6)))
+        }
         return box
     }
 

@@ -67,9 +67,14 @@ class HomePage(private val app: MainActivity) : Page, Dictation.Listener {
         }
         retry.visibility = if (Dictation.canRetry) View.VISIBLE else View.GONE
 
+        paintStyles()
+    }
+
+    /** The style picker and snooze: rebuilt on their own when "where it runs" changes, so the switch still slides. */
+    private fun paintStyles() {
         bottom.removeAllViews()
         bottom.addView(cleanupCard(), Ui.lp(top = d(12)))
-        if (app.isOn() && until == 0L) bottom.addView(snoozeCard(), Ui.lp(top = d(12)))
+        if (app.isOn() && app.snoozedUntil() == 0L) bottom.addView(snoozeCard(), Ui.lp(top = d(12)))
     }
 
     private fun laptopCard(): View {
@@ -88,6 +93,9 @@ class HomePage(private val app: MainActivity) : Page, Dictation.Listener {
         card.addView(Ui.text(app, p.laptopName, 17f, Ui.PAPER, bold = true))
         status = Ui.text(app, "", 13f, Ui.PILL_TEXT)
         card.addView(status, Ui.lp(top = d(2)))
+        val where = Ui.text(app, WherePicker.explain(app.prefs.runOn), 12.5f, Ui.MUTED)
+        card.addView(WherePicker.build(app) { where.text = WherePicker.explain(app.prefs.runOn); paintStatus(); paintStyles() }, Ui.lp(top = d(10)))
+        card.addView(where, Ui.lp(top = d(6)))
         card.setOnClickListener { Laptop.set(Laptop.Status.CHECKING); Laptop.check(app) }
         tryAgain = Ui.pill(app, "Try again", primary = true) { Laptop.set(Laptop.Status.CHECKING); Laptop.check(app) }
         card.addView(tryAgain, Ui.lp(-2, top = d(10)))
@@ -139,7 +147,8 @@ class HomePage(private val app: MainActivity) : Page, Dictation.Listener {
         this.text = s
     }
 
-    private fun explain() = Transforms.selected(app)?.let { "${it.about} Uses the laptop's AI." } ?: when (app.prefs.mode) {
+    private fun explain() = Transforms.selected(app)?.let { "${it.about} Uses the laptop's AI." }
+        ?: PhoneRules.byMode(app.prefs.mode)?.about ?: when (app.prefs.mode) {
         "polish" -> "The laptop's AI smooths wording and grammar when it has graphics memory to spare."
         "raw" -> "Exactly what was heard, no changes."
         else -> "Removes ums and repeats, handles “scratch that”, fixes punctuation and capitals."

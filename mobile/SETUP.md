@@ -22,7 +22,7 @@ That's all. It stays on every time Wisperno Pro runs.
 
 1. **Tailscale:** install Tailscale from the Play Store, sign in with the same account as the
    laptop, and switch it on.
-2. **Install the app:** copy `Wisperno-Phone-0.6.5.apk` to the phone (Google Drive, Quick Share
+2. **Install the app:** copy `Wisperno-Phone-0.7.0.apk` to the phone (Google Drive, Quick Share
    or a USB cable) and tap it.
    - If asked, allow **Install unknown apps** for the app you opened it from (Files, Drive...).
    - If Play Protect warns about an unknown app, tap **More details → Install anyway**. It's
@@ -104,6 +104,14 @@ typing** before this version, it stays on.
   picker that steps Clean → AI polish → your starred transforms (2×1), and your latest three dictations, tap one
   to copy it (2×2). A widget can't start the microphone itself (Android doesn't allow it), so you still talk to
   the bubble, the keyboard or the app.
+- **Auto / Laptop / Phone only** (on Home and in the bubble's panel): where your words are worked out.
+  **Auto** uses the laptop, but if it has just failed to answer, goes straight to the phone for a couple of minutes
+  instead of waiting. **Laptop** always tries the laptop first. **Phone only** never looks for the laptop, so there
+  is no waiting; use it when the connection is bad. It needs Android 13+ with offline speech recognition, is less
+  accurate than the laptop, and does Clean, the swearing setting and the simple styles. AI polish, the laptop's
+  transforms and rewriting typed text need the laptop.
+- **Simple styles** (Bullets, lowercase, Short forms, Full forms, Trim): plain rules with no AI, applied on the
+  phone in every mode.
 - **Edge panel:** Samsung's **Tasks** list only offers Samsung's own apps, so Wisperno can't appear there. Instead
   there is a second icon in your app list, **Wisperno on/off**. Open the edge panel's **Apps** panel, tap the edit
   pencil and add **Wisperno on/off** like any app; one tap turns Wisperno on or off. It shows for a blink, because

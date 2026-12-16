@@ -68,7 +68,19 @@ class Prefs(context: Context) {
 
     // --- settings --------------------------------------------------------------------------------------------
 
-    /** "clean" (tidy up, offline rules), "polish" (laptop's AI clean-up when it has room), "raw", or "x:<transform id>". */
+    /**
+     * Where dictation is worked out: "auto" (the laptop, but straight to the phone if it just failed), "laptop"
+     * (always try the laptop first) or "phone" (never touch the laptop).
+     */
+    var runOn: String
+        get() = sp.getString("runOn", "auto")!!
+        set(v) {
+            sp.edit { putString("runOn", v) }
+            Laptop.phoneOnly = v == "phone"
+            Laptop.set(Laptop.Status.UNKNOWN)
+        }
+
+    /** "clean" (tidy up, offline rules), "polish" (laptop's AI clean-up when it has room), "raw", "x:<transform id>" or "r:<phone rule>". */
     var mode: String
         get() = sp.getString("mode", "clean")!!
         set(v) { sp.edit {putString("mode", v)}; Widgets.refresh(app) }

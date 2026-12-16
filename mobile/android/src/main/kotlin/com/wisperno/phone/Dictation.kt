@@ -69,7 +69,11 @@ object Dictation {
             listener.onState(MicButton.State.ERROR, "Allow the microphone in the Wisperno app first.")
             return false
         }
-        if (prefs.pairing == null && !(prefs.phoneFallback && PhoneFallback.available(ctx))) {
+        if (prefs.runOn == "phone" && !PhoneFallback.available(ctx)) {
+            listener.onState(MicButton.State.ERROR, "This phone has no offline speech recogniser, so Phone only can't work.")
+            return false
+        }
+        if (prefs.runOn != "phone" && prefs.pairing == null && !(prefs.phoneFallback && PhoneFallback.available(ctx))) {
             listener.onState(MicButton.State.ERROR, "Pair with your laptop in the Wisperno app first.")
             return false
         }
@@ -116,7 +120,7 @@ object Dictation {
                 return false
             }
             buzz(20)
-            val laptop = prefs.pairing?.laptopName
+            val laptop = prefs.pairing?.laptopName?.takeIf { !Laptop.skip(ctx) }
             ui(MicButton.State.LISTENING, if (laptop != null) "Listening… (connecting to $laptop)" else "Listening… (on this phone)")
             Thread({ run() }, "wisperno-link").start()
             return true
@@ -153,8 +157,9 @@ object Dictation {
         private fun run() {
             if (take.pcm().isNotEmpty() && stopped) take.ended = true
             var problem: String? = null
+            val skipped = Laptop.skip(ctx) // "Phone only", or the laptop failed a moment ago: don't wait for it
             val pairing = prefs.pairing
-            if (pairing != null) {
+            if (pairing != null && !skipped) {
                 var dropped = false // we got through once, so it is worth insisting
                 val id = UUID.randomUUID().toString().take(12)
                 while (!aborted) {
@@ -167,7 +172,7 @@ object Dictation {
                         prefs.lastHost = c.connectedHost
                         prefs.pairingConfirmed = true
                         if (!stopped) ui(MicButton.State.LISTENING, "Listening… → ${welcome.str("laptop", pairing.laptopName)}")
-                        c.start(id, prefs.mode, AppStyle.forPackage(take.app), prefs.keepOnLaptop, take.app,
+                        c.start(id, if (prefs.mode.startsWith(PhoneRules.PREFIX)) "clean" else prefs.mode, AppStyle.forPackage(take.app), prefs.keepOnLaptop, take.app,
                             profanity = prefs.swearing.takeIf { it != "keep" } ?: "")
                         var sent = 0
                         while (!aborted) {
@@ -191,7 +196,7 @@ object Dictation {
                             prefs.mode.startsWith(Transforms.PREFIX) -> " · the laptop's AI couldn't do ${Transforms.modeName(ctx)}, used Clean"
                             else -> ""
                         }
-                        deliver(res.str("text").trim(), ms, "laptop", res.num("seconds"), note, res.str("raw"))
+                        deliver(PhoneRules.apply(prefs.mode, res.str("text").trim()), ms, "laptop", res.num("seconds"), note, res.str("raw"))
                         return
                     } catch (e: LinkException) {
                         problem = e.message // the laptop answered and said no: asking again won't help
@@ -221,21 +226,35 @@ object Dictation {
             }
             if (aborted) return
             // Laptop not available: keep recording until you stop, then try the phone's own recogniser.
-            if (prefs.phoneFallback && PhoneFallback.available(ctx)) {
-                if (!stopped) ui(MicButton.State.LISTENING, "Listening… (laptop offline, using this phone)")
+            if ((skipped || prefs.phoneFallback) && PhoneFallback.available(ctx)) {
+                if (!stopped && !skipped) ui(MicButton.State.LISTENING, "Listening… (laptop offline, using this phone)")
                 while (!take.ended) Thread.sleep(50)
                 if (aborted) return
                 val pcm = take.pcm()
                 ui(MicButton.State.WORKING, "Writing it up on this phone…")
                 PhoneFallback.transcribe(ctx, pcm) { text ->
                     if (text.isNullOrBlank()) fail(problem ?: "Didn't catch that.")
-                    else deliver(Swear.apply(text, prefs.swearing), SystemClock.elapsedRealtime() - stopAt, "phone", pcm.size / 32000.0)
+                    else deliver(onPhone(text), SystemClock.elapsedRealtime() - stopAt, "phone", pcm.size / 32000.0,
+                        needsLaptop(), text)
                 }
             } else {
                 recorder.stop()
                 take.ended = true
                 fail(problem ?: "Couldn't reach the laptop.")
             }
+        }
+
+        /** What the laptop would have done, as far as the phone can: Clean rules, swearing, a simple style. */
+        private fun onPhone(heard: String): String {
+            val mode = prefs.mode
+            val text = Swear.apply(if (mode == "raw") heard else PhoneClean.clean(heard), prefs.swearing)
+            return PhoneRules.apply(mode, text)
+        }
+
+        private fun needsLaptop(): String = when {
+            prefs.mode == "polish" -> " · AI polish needs the laptop, used Clean"
+            prefs.mode.startsWith(Transforms.PREFIX) -> " · ${Transforms.modeName(ctx)} needs the laptop, used Clean"
+            else -> ""
         }
 
         /** No text came out: hold the recording so [retry] can send it later. */
@@ -250,6 +269,7 @@ object Dictation {
         private fun deliver(text: String, ms: Long, where: String, seconds: Double, extra: String = "", raw: String = "") {
             held = null
             done()
+            if (where == "phone" && prefs.runOn == "auto") main.post { Laptop.check(ctx) }
             if (text.isEmpty()) {
                 ui(MicButton.State.IDLE, if (seconds < 0.4) "That was too short to catch." else "Didn't hear any words.")
                 return
@@ -258,7 +278,7 @@ object Dictation {
                 History.Item(System.currentTimeMillis(), text, take.app, ms, where, raw, seconds), take.pcm(), prefs.keepRecordings)
             main.post {
                 listener.onText(text)
-                val note = if (where == "phone") " (on this phone)" else extra
+                val note = if (where == "phone") " (on this phone)$extra" else extra
                 listener.onState(MicButton.State.IDLE, "Done in ${"%.1f".format(ms / 1000.0)} s$note")
             }
         }

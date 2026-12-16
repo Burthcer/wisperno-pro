@@ -6,6 +6,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import com.wisperno.phone.link.LinkClient
 import com.wisperno.phone.link.LinkException
 import com.wisperno.phone.link.str
@@ -25,6 +26,11 @@ object Laptop {
     /** Why it was refused, when it was. */
     @Volatile var detail = ""
         private set
+
+    /** The "Phone only" switch is on: the laptop is not looked for at all. */
+    @Volatile var phoneOnly = false
+    @Volatile private var offlineAt = 0L
+    private const val SKIP_MS = 120_000L
 
     private val main = Handler(Looper.getMainLooper())
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
@@ -56,7 +62,18 @@ object Laptop {
     }
 
     /** Records that the laptop couldn't be reached, with the reason. */
-    fun unreachable(context: Context, cause: Throwable?) = set(Status.OFFLINE, whyUnreachable(context, cause))
+    fun unreachable(context: Context, cause: Throwable?) {
+        offlineAt = SystemClock.elapsedRealtime()
+        set(Status.OFFLINE, whyUnreachable(context, cause))
+    }
+
+    /** True when a dictation should not even try the laptop, so there is no waiting. */
+    fun skip(context: Context): Boolean = when (Prefs(context).runOn) {
+        "phone" -> true
+        "auto" -> status == Status.OFFLINE && SystemClock.elapsedRealtime() - offlineAt < SKIP_MS &&
+            Prefs(context).phoneFallback && PhoneFallback.available(context)
+        else -> false
+    }
 
     /** Re-checks when the network changes (Wi-Fi to mobile data, Tailscale coming up). */
     fun watch(context: Context) {
@@ -73,6 +90,8 @@ object Laptop {
     fun check(context: Context) {
         val app = context.applicationContext
         val prefs = Prefs(app)
+        phoneOnly = prefs.runOn == "phone"
+        if (phoneOnly) { set(Status.UNKNOWN); return }
         val pairing = prefs.pairing
         if (pairing == null) { set(Status.UNKNOWN); return }
         if (checking || Dictation.busy) return
@@ -97,14 +116,14 @@ object Laptop {
         }, "wisperno-status").start()
     }
 
-    fun dotColour(): Int = when (status) {
+    fun dotColour(): Int = if (phoneOnly) Ui.PERIWINKLE else when (status) {
         Status.READY, Status.ASLEEP -> Ui.GREEN
         Status.LOADING -> Ui.PERIWINKLE
         Status.OFFLINE, Status.REFUSED -> Ui.AMBER
         else -> Ui.MUTED
     }
 
-    fun short(): String = when (status) {
+    fun short(): String = if (phoneOnly) "Phone only" else when (status) {
         Status.READY, Status.ASLEEP -> "Laptop connected"
         Status.LOADING -> "Laptop loading"
         Status.OFFLINE -> "Can't reach the laptop"
@@ -112,7 +131,7 @@ object Laptop {
         else -> "Checking the laptop…"
     }
 
-    fun describe(): String = when (status) {
+    fun describe(): String = if (phoneOnly) "Phone only: nothing is sent to the laptop" else when (status) {
         Status.READY -> "Connected · speech engine ready"
         Status.LOADING -> "Connected · speech engine loading"
         Status.ASLEEP -> "Connected · engine asleep, wakes on your first dictation"

@@ -71,6 +71,7 @@ class EndToEndTest {
         prefs.pairing = pairing
         prefs.mode = "clean"
         prefs.phoneFallback = false
+        prefs.runOn = "auto"
         prefs.bubbleX = -1
         prefs.bubbleY = -1
         // not History.clear(): that keeps pinned and favourite items, and an earlier run may have left some
@@ -388,6 +389,21 @@ class EndToEndTest {
         assertTrue(what, ok())
     }
 
+    @Test fun phoneOnlyIsOneTapAndNeverLooksForTheLaptop() {
+        openApp()
+        device.wait(Until.findObject(By.text("Phone only")), 10_000).click()
+        waitFor("switched to phone only") { prefs.runOn == "phone" && Laptop.phoneOnly }
+        assertTrue("a dictation would not try the laptop", Laptop.skip(app))
+        Laptop.check(app)
+        assertEquals("nothing is looked for", "Phone only", Laptop.short())
+        prefs.mode = "clean"
+        device.wait(Until.findObject(By.text("AI polish")), 5_000).click()
+        Thread.sleep(500)
+        assertEquals("AI polish needs the laptop, so it is not picked", "clean", prefs.mode)
+        device.wait(Until.findObject(By.text("Auto")), 5_000).click()
+        waitFor("back to auto") { prefs.runOn == "auto" && !Laptop.phoneOnly }
+    }
+
     /** Screenshots of the screens I changed, for a look: they are left in /sdcard/Download (not part of what passes or fails). */
     @Test fun reviewScreens() {
         fetchTransforms()
@@ -420,6 +436,9 @@ class EndToEndTest {
         run("cp ${File(app.getExternalFilesDir(null), "w.png").path} /sdcard/Download/wp-widgets.png")
         holdTheBubble()
         shot("panel")
+        device.findObject(By.text("Phone only"))?.click()
+        shot("panel-phone")
+        device.findObject(By.text("Auto"))?.click()
         device.findObject(By.text("Rewrite the box"))?.click()
         shot("panel-rewrite")
     }

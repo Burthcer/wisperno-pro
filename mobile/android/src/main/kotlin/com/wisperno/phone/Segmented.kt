@@ -82,6 +82,9 @@ class Segmented(
         }
     }
 
+    /** Greys one choice out (it can still be tapped, so it can say why it isn't available). */
+    fun dim(key: String) { labels.getOrNull(options.indexOfFirst { it.first == key })?.alpha = 0.4f }
+
     private fun cell(): Float = (width - paddingLeft - paddingRight).toFloat() / options.size
 
     /** Everything at rest on the current choice, no movement. */
