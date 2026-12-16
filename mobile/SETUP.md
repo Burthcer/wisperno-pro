@@ -22,7 +22,7 @@ That's all. It stays on every time Wisperno Pro runs.
 
 1. **Tailscale:** install Tailscale from the Play Store, sign in with the same account as the
    laptop, and switch it on.
-2. **Install the app:** copy `Wisperno-Phone-0.6.3.apk` to the phone (Google Drive, Quick Share
+2. **Install the app:** copy `Wisperno-Phone-0.6.4.apk` to the phone (Google Drive, Quick Share
    or a USB cable) and tap it.
    - If asked, allow **Install unknown apps** for the app you opened it from (Files, Drive...).
    - If Play Protect warns about an unknown app, tap **More details → Install anyway**. It's
@@ -68,7 +68,7 @@ That's all. It stays on every time Wisperno Pro runs.
 
 **Turning it off or snoozing it**
 - **Off:** the switch at the top of the app, the switch in the bubble's panel, **Turn off** in the
-  notification, or the Quick Settings tile (**Settings → Bubble → Add on/off tile**).
+  notification, or the quick panel tile (swipe down twice, tap the pencil or +, drag **Wisperno** in; or **Settings → Setup checklist → Quick panel tile → Add**).
 - **Snooze** (15 minutes, 1 hour, until tomorrow 7:00): on **Home** or in the bubble's panel. It comes
   back by itself, or tap **Wake now**.
 

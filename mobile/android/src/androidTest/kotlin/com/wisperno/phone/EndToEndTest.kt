@@ -240,6 +240,28 @@ class EndToEndTest {
         prefs.mode = "clean"
     }
 
+    @Test fun quickPanelTileIsOfferedAndTurnsWispernoOnAndOff() {
+        run("appops set ${app.packageName} SYSTEM_ALERT_WINDOW allow")
+        run("pm grant ${app.packageName} android.permission.POST_NOTIFICATIONS")
+        val tile = "${app.packageName}/${app.packageName}.ToggleTile"
+        val offered = app.packageManager.queryIntentServices(Intent("android.service.quicksettings.action.QS_TILE"), 0)
+            .any { it.serviceInfo.packageName == app.packageName && it.serviceInfo.permission == "android.permission.BIND_QUICK_SETTINGS_TILE" }
+        assertTrue("the system lists a Wisperno quick panel tile", offered)
+        fun waitFor(what: String, ok: () -> Boolean) {
+            val end = System.currentTimeMillis() + 10_000
+            while (!ok() && System.currentTimeMillis() < end) Thread.sleep(200)
+            assertTrue(what, ok())
+        }
+        prefs.bubbleOn = false; prefs.snoozeUntil = 0
+        BubbleService.stop(app)
+        waitFor("starts off") { !BubbleService.running }
+        run("cmd statusbar add-tile $tile")
+        Thread.sleep(800)
+        run("cmd statusbar click-tile $tile"); waitFor("tapping the tile turns it on") { BubbleService.running && prefs.bubbleOn }
+        run("cmd statusbar click-tile $tile"); waitFor("tapping again turns it off") { !BubbleService.running && !prefs.bubbleOn }
+        run("cmd statusbar remove-tile $tile")
+    }
+
     @Test fun modeTilesSlideAndChipsFadeInsteadOfJumping() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var seg: Segmented

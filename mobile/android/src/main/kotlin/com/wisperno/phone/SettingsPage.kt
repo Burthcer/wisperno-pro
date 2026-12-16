@@ -172,6 +172,14 @@ class SettingsPage(private val app: MainActivity) : Page {
             if (i > 0) card.addView(Ui.divider(app), Ui.lp(h = 1))
             card.addView(app.stepRow(step))
         }
+        card.addView(Ui.divider(app), Ui.lp(h = 1))
+        val tile = Ui.horizontal(app).apply { setPadding(0, d(10), 0, d(10)) }
+        val col = Ui.vertical(app)
+        col.addView(Ui.text(app, "Quick panel tile", 15f, Ui.PAPER))
+        col.addView(Ui.text(app, "Optional: Wisperno on/off from the panel you swipe down. ${ToggleTile.HOW_TO}", 12.5f, Ui.MUTED), Ui.lp(top = d(2)))
+        tile.addView(col, Ui.lp(0, weight = 1f))
+        tile.addView(Ui.pill(app, "Add") { ToggleTile.offer(app) }, Ui.lp(-2).apply { marginStart = d(8) })
+        card.addView(tile)
         return card
     }
 
