@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon, or add these from an edge panel's shortcut list. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="toggle" android:enabled="true" android:icon="@drawable/ic_shortcut_on"
+        android:shortcutShortLabel="@string/shortcut_toggle_short" android:shortcutLongLabel="@string/shortcut_toggle_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.wisperno.phone"
+            android:targetClass="com.wisperno.phone.ShortcutActivity">
+            <extra android:name="do" android:value="toggle" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="on" android:enabled="true" android:icon="@drawable/ic_shortcut_on"
+        android:shortcutShortLabel="@string/shortcut_on_short" android:shortcutLongLabel="@string/shortcut_on_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.wisperno.phone"
+            android:targetClass="com.wisperno.phone.ShortcutActivity">
+            <extra android:name="do" android:value="on" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="off" android:enabled="true" android:icon="@drawable/ic_shortcut_off"
+        android:shortcutShortLabel="@string/shortcut_off_short" android:shortcutLongLabel="@string/shortcut_off_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.wisperno.phone"
+            android:targetClass="com.wisperno.phone.ShortcutActivity">
+            <extra android:name="do" android:value="off" />
+        </intent>
+    </shortcut>
+    <shortcut android:shortcutId="style" android:enabled="true" android:icon="@drawable/ic_shortcut_style"
+        android:shortcutShortLabel="@string/shortcut_style_short" android:shortcutLongLabel="@string/shortcut_style_long">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="com.wisperno.phone"
+            android:targetClass="com.wisperno.phone.ShortcutActivity">
+            <extra android:name="do" android:value="style" />
+        </intent>
+    </shortcut>
+</shortcuts>

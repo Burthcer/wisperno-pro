@@ -198,6 +198,9 @@ class WispernoApp:
         self.pill.dashboard_requested.connect(self.open_dashboard)
         self.pill.cycle_mode_requested.connect(self.engine.cycle_active_mode)
         self.pill.hide_pill_requested.connect(lambda: self.set_pill_visible(False))
+        self._snooze = QTimer(self.pill, singleShot=True)  # a timed "Hide Pill"; the shortcut keeps working
+        self._snooze.timeout.connect(lambda: self.set_pill_visible(True))
+        self.pill.snooze_requested.connect(self.snooze_pill)
         self.pill.toggle_dictation_requested.connect(self.engine.pill_toggle_dictation)
         self.pill.finish_dictation_requested.connect(self.engine.pill_finish_dictation)
         self.pill.cancel_dictation_requested.connect(self.engine.pill_cancel_dictation)
@@ -282,7 +285,12 @@ class WispernoApp:
     def toggle_pill(self) -> None:
         self.set_pill_visible(not self.pill.isVisible())
 
+    def snooze_pill(self, minutes: int) -> None:
+        self.set_pill_visible(False)
+        self._snooze.start(minutes * 60_000)
+
     def set_pill_visible(self, visible: bool) -> None:
+        self._snooze.stop()  # showing or hiding it yourself ends a snooze
         self.pill.set_pill_visible(visible)
 
     def set_pill_always_on_top(self, enabled: bool) -> None:

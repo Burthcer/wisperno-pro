@@ -293,9 +293,8 @@ class HistoryTab(QWidget):
 
         pinned_only = self._filter_mode == "pinned"
         entry_type = self._filter_mode if self._filter_mode in ("dictation", "live_transcript") else None
-        rows = self.engine.db.list_history(
-            search=self.search_box.text().strip() or None, pinned_only=pinned_only, entry_type=entry_type,
-        )
+        search = self.search_box.text().strip() or None
+        rows = self.engine.db.list_history(search=search, pinned_only=pinned_only, entry_type=entry_type)
         self._rows, self._shown = rows, 0
         self._show_more()
         self._update_empty_state(not rows)
@@ -503,7 +502,7 @@ class HistoryTab(QWidget):
         self.engine.db.toggle_pin(history_id)
         self.refresh()
 
-    def _delete(self, history_id: int) -> None:
+    def _delete(self, history_id) -> None:
         self.engine.db.delete_history(history_id)
         self.refresh()
 

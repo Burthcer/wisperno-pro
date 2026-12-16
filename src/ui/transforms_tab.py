@@ -79,6 +79,10 @@ class TransformsTab(QWidget):
     def refresh(self) -> None:
         self.hub.refresh()
 
+    def showEvent(self, event) -> None:
+        self.hub.refresh()  # the phone app can add or change transforms too
+        super().showEvent(event)
+
     def reset_scroll(self) -> None:
         self.hub.scroll.verticalScrollBar().setValue(0)
 

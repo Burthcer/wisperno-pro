@@ -85,6 +85,14 @@ def usage_icon(color: str) -> QIcon:
     return QIcon(pix)
 
 
+def phone_icon(color: str) -> QIcon:
+    pix, p = _new_painter(color)
+    p.drawRoundedRect(QRectF(6, 2.5, 8, 15), 2, 2)
+    p.drawLine(9, 15, 11, 15)
+    p.end()
+    return QIcon(pix)
+
+
 NAV_ICONS = {
     "History": history_icon,
     "Transforms": transforms_icon,
@@ -92,4 +100,5 @@ NAV_ICONS = {
     "Snippets": scissors_icon,
     "Settings": settings_icon,
     "System Usage": usage_icon,
+    "Phone": phone_icon,
 }

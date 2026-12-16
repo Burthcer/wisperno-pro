@@ -149,36 +149,59 @@ def unmask_profanity(text: str) -> str:
 # change the tone. Ordered: specific shapes first. The result contains no swear words.
 _COPULA = r"(?:is|was|are|were|be|been|looks?|looked|seems?|seemed|feels?|felt|sounds?|sounded|kind of|sort of|so|pretty|really|totally|just|such|very)"
 _DET = r"(?:the|this|that|these|those|some|any|all|my|your|his|her|their|our|of|with|about|for)"
+_INTENSIFIER = r"(?:motherfucking|fucking|fuckin'?|goddamned|goddamn|damned|freaking|bloody)"
 _NEUTRAL_RULES = [
-    (rf"\b(?:what|who|where|why|how)\s+the\s+(?:fuck|hell|shit)\b", None),  # handled below (keeps the question word)
-    (r"\bfuck\s+(?:this|that|it)\b", "forget \\g<0>"),
-    (r"\b(?:motherfucking|fucking|fuckin'?|goddamned|goddamn|damned|freaking|bloody)\s+", ""),  # intensifier: drop it
+    # Whole phrases first, so the sentence stays whole and says the same thing, only milder.
+    (r"\b(what|who|where|why|how)\s+the\s+(?:\w+\s+){0,2}?(?:fuck|hell|shit)\b", r"\1 on earth"),  # "what the actual fuck"
+    (r"\bwtf\b", "what on earth"),
+    (r"\b(don'?t|do not|doesn'?t|does not|didn'?t|did not|never|won'?t|can'?t)\s+give\s+a\s+(?:fuck|shit|damn|crap|hoot)\b", r"\1 care"),
+    (r"\b(?:give|gave|gives|giving)\s+a\s+(?:fuck|shit|damn|crap)\b", "care"),
+    (r"\b(shut|get|go|come|stay|keep|back|piss)\s+the\s+(?:fuck|hell)\s+(up|out|off|away|back|in|over|down)\b", r"\1 \2"),
+    (r"\bfuck\s+off\b", "go away"),
+    (r"\bfuck\s+(you|him|her|them|me)\b", r"forget \1"),
+    (r"\b(?:oh|holy|aw|ah|oh my),?\s+(?:shit|fuck|crap|damn)\b", "oh no"),
+    (r"\bfuck\s+(this|that|it)\b", r"forget \1"),
+    (r"\bfuck[- ]?ups?\b", "mistake"),
     (r"\bfucked\s+up\b", "messed up"),
     (r"\bfucked\b", "broken"),
+    # "a fucking idiot" -> "an idiot": the article has to follow the word that is left.
+    (rf"\ba\s+{_INTENSIFIER}\s+(?=[aeio]|u(?!ni|se|ro|til|nit))", "an "),
+    (rf"\b{_INTENSIFIER}\s+", ""),  # intensifier: drop it
     (r"\b(?:motherfucker|fucker|fuckers|fuckwit|fuckhead|asshole|assholes|dumbass|jackass|dickhead|dick|bastard|shithead|bitch|cunt)s?\b", "jerk"),
     (rf"\b({_COPULA}\s+)(?:bullshit|horseshit|shit|shitty|crap|crappy|shite|shitshow)\b", r"\1bad"),
     (rf"\b({_DET}\s+)(?:bullshit|horseshit|shit|crap|shite|shitshow)\b", r"\1stuff"),
     (r"\b(?:shitty|crappy)\b", "bad"),
     (r"\b(?:bullshit|horseshit|shit|crap|shite|shitshow)\b[!.]?", ""),
-    (r"\b(?:dammit|damnit|goddammit|goddamnit|damn|wtf|fuck|fucks|fucking)\b[!.,]?", ""),
+    (r"\b(?:dammit|damnit|goddammit|goddamnit|damn|fuck|fucks|fucking)\b[!.,]?", ""),
     (r"\b(?:pissed off|pissed)\b", "annoyed"),
     (r"\b(?:badass|kickass)\b", "great"),
     (r"\b(?:ass|asses|smartass|fatass|piss|pissing|cock|cocks|pussy|pussies|whore|whores|slut|sluts)\b", ""),
 ]
-_NEUTRAL_RES = [(re.compile(p, re.IGNORECASE), r) for p, r in _NEUTRAL_RULES if r is not None]
-_QUESTION_SWEAR_RE = re.compile(r"\b(what|who|where|why|how)\s+the\s+(?:fuck|hell|shit)\b", re.IGNORECASE)
+_NEUTRAL_RES = [(re.compile(p, re.IGNORECASE), r) for p, r in _NEUTRAL_RULES]
+_SENTENCE_GAP = re.compile(r"(?<=[.!?])[ \t]+")
+
+
+def _soften_sentence(sentence: str) -> str:
+    out = sentence
+    for rx, repl in _NEUTRAL_RES:
+        out = rx.sub(repl, out)
+    out = re.sub(r"[ \t]{2,}", " ", re.sub(r"\s+([,.!?])", r"\1", out)).strip(" \t,;:")
+    out = re.sub(r"^[,;:\s]+", "", out)
+    # A sentence that lost its first word ("Damn, that's good") starts with a capital again.
+    if out != sentence.strip() and out and sentence[:1].isupper():
+        out = out[0].upper() + out[1:]
+    return out
 
 
 def neutralize_profanity(text: str) -> str:
-    """Swap swear words for neutral wording ("kind of shit" -> "kind of bad", "this fucking build" -> "this build").
-    Used before a tone rewrite; unlike the filter's Remove mode it keeps the sentence grammatical."""
+    """Swap swear words for neutral wording, sentence by sentence ("what the actual fuck do you not get" -> "what on
+    earth do you not get", "shut the fuck up" -> "shut up", "a fucking idiot" -> "an idiot"). Used for the phone's
+    Soften setting and before a tone rewrite. Unlike the filter's Remove mode it keeps every sentence whole."""
     if not text:
         return text
     text = unmask_profanity(text)
-    text = _QUESTION_SWEAR_RE.sub(r"\1 on earth", text)
-    for rx, repl in _NEUTRAL_RES:
-        text = rx.sub(repl, text)
-    return re.sub(r"[ \t]{2,}", " ", re.sub(r"\s+([,.!?])", r"\1", text)).strip()
+    parts = [_soften_sentence(p) for p in _SENTENCE_GAP.split(text)]
+    return " ".join(p for p in parts if p).strip()
 
 
 def _is_name(m) -> bool:

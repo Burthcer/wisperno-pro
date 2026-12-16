@@ -19,6 +19,7 @@ from PySide6.QtCore import QObject, QTimer, Signal
 from loguru import logger
 
 from src import audio_cues
+from src.phone_service import PhoneService
 from src.__version__ import __version__
 from src.config import AppConfig, get_app_data_dir, get_base_dir, get_db_path, load_config, save_config
 from src.database import WispernoDB
@@ -120,6 +121,7 @@ class WispernoEngine(QObject):
         self.db.update_polish_prompt_with_list_rules()
         self._upgrade_to_v18()
         self.vocabulary = Vocabulary(db=self.db)
+        self.phone = PhoneService(self)  # off unless switched on in the Phone tab
 
         self.audio_worker: Optional[AudioWorker] = None
         self.hotkey_worker: Optional[HotkeyWorker] = None
@@ -136,6 +138,7 @@ class WispernoEngine(QObject):
         Choices made after this upgrade are kept. (Retired engine presets move to Smart in migrate_removed_preset.)"""
         changed = False
         self.db.upgrade_transforms_v18()
+        self.db.upgrade_transform_prompts_v112()
         # Checked every launch, not once: a config can still name a folded-away transform (e.g. "polite" -> its
         # tone_polite twin) if the database was upgraded by another copy of the app first.
         active = self.config.active_transform
@@ -202,6 +205,8 @@ class WispernoEngine(QObject):
             logger.warning(f"Could not persist the safe-mode preset fallback: {e}")
 
     def start(self) -> None:
+        if getattr(self, "phone", None) and self.phone.enabled:
+            self.phone.start()
         audio_cues.prime()  # make sure Windows' per-app volume for us isn't 0 (see audio_cues.ensure_audible)
         guard_path = self._boot_guard_path()
         try:
@@ -623,15 +628,29 @@ class WispernoEngine(QObject):
         """History -> Re-transcribe: run a kept recording through the careful Whisper
         method and overwrite that row. Returns False if it can't start right now
         (engines loading, another dictation running, or the audio is gone)."""
-        from src import recent_audio
+        from src import phone_source, recent_audio
 
         if not self._engines_ready or self._processing or self._live_worker is not None:
             return False
-        audio = recent_audio.load(history_id)
+        db = self.db
+        phone_id = phone_source.number(history_id)
+        if phone_id is None:
+            audio = recent_audio.load(history_id)
+        else:  # a phone dictation: its audio and text are in Phone Link's own files
+            import phone_history
+            from src.test_recordings import read_wav
+
+            path = phone_history.audio_path(phone_id)
+            audio = read_wav(path) if path.exists() else None
+
+            class db:  # the one call the worker makes
+                @staticmethod
+                def update_history_text(_row_id, raw, text):
+                    phone_history.update_text(phone_id, raw, text)
         if audio is None:
             return False
         self._processing = True
-        worker = RetranscribeWorker(history_id, audio, self.transcriber, self.transformer, self.db)
+        worker = RetranscribeWorker(history_id, audio, self.transcriber, self.transformer, db)
         worker.result_ready.connect(self.history_added)
         worker.result_ready.connect(self.retranscribed)
         worker.error.connect(self.retranscribe_failed)
@@ -645,7 +664,11 @@ class WispernoEngine(QObject):
 
         self.config.keep_recent_recordings = int(count)
         self.save_config()
-        recent_audio.prune(int(count))  # lowering the number deletes the extra clips now
+        recent_audio.prune(int(count), self.db.saved_ids())  # lowering the number deletes the extra clips now
+        if getattr(self, "phone", None):
+            import phone_history
+
+            phone_history.prune(int(count))
 
     def set_trim_rambling(self, enabled: bool) -> None:
         self.config.trim_rambling = enabled
@@ -1087,6 +1110,8 @@ class WispernoEngine(QObject):
         threading.Thread(target=self._init_watchdog, daemon=True).start()
 
     def stop(self) -> None:
+        if getattr(self, "phone", None):  # tests build a bare engine
+            self.phone.stop()
         if self.hotkey_worker:
             self.hotkey_worker.stop()
         if self._live_worker is not None:

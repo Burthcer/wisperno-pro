@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ink</item>
+        <item name="android:statusBarColor">@color/ink</item>
+        <item name="android:navigationBarColor">@color/ink</item>
+        <item name="android:colorAccent">@color/periwinkle</item>
+        <item name="android:colorPrimary">@color/cobalt</item>
+        <item name="android:textColorPrimary">@color/paper</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+    <style name="ScanTheme" parent="AppTheme">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
+    <style name="PickerTheme" parent="@android:style/Theme.Material.Dialog">
+        <item name="android:colorBackground">@color/card</item>
+        <item name="android:colorBackgroundFloating">@color/card</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowMinWidthMinor">85%</item>
+    </style>
+    <style name="DialogTheme" parent="@android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorBackgroundFloating">@color/card</item>
+        <item name="android:colorAccent">@color/periwinkle</item>
+        <item name="android:textColorPrimary">@color/paper</item>
+        <item name="android:textColorSecondary">@color/text_secondary</item>
+    </style>
+    <color name="card">#20242A</color>
+    <color name="text_secondary">#B3BAC4</color>
+    <color name="ink">#17191D</color>
+    <color name="cobalt">#285296</color>
+    <color name="periwinkle">#A9C6FF</color>
+    <color name="paper">#F3F0E8</color>
+</resources>

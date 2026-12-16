@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Wisperno</string>
+    <string name="shortcut_toggle_short">On / off</string>
+    <string name="shortcut_toggle_long">Turn Wisperno on or off</string>
+    <string name="shortcut_on_short">Turn on</string>
+    <string name="shortcut_on_long">Turn Wisperno on</string>
+    <string name="shortcut_off_short">Turn off</string>
+    <string name="shortcut_off_long">Turn Wisperno off</string>
+    <string name="shortcut_style_short">Next style</string>
+    <string name="shortcut_style_long">Write it as the next style</string>
+    <string name="widget_toggle">Turn the Wisperno bubble on or off</string>
+    <string name="widget_style">See and change what your dictation is written as</string>
+    <string name="widget_history">Your latest dictations; tap one to copy it</string>
+    <string name="ime_name">Wisperno voice keyboard</string>
+    <string name="a11y_name">Wisperno typing</string>
+    <string name="a11y_desc">Lets the Wisperno bubble type your dictation into the box you\'re in. It only acts when you finish a dictation with the bubble, or tap a rewrite in the bubble\'s panel, when it reads the box you\'re in to rewrite it. It never stores what\'s on your screen.</string>
+</resources>
