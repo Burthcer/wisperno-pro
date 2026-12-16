@@ -23,8 +23,11 @@ class ToggleTile : TileService() {
         val tile = qsTile ?: return
         tile.state = if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = "Wisperno"
+        if (Build.VERSION.SDK_INT >= 29) tile.subtitle = if (on) "On" else "Off" // Samsung's quick panel shows it under the name
         tile.updateTile()
     }
+
+    override fun onTileAdded() = paint(on())
 
     override fun onStartListening() = paint(on())
 
@@ -47,12 +50,27 @@ class ToggleTile : TileService() {
     }
 
     companion object {
-        /** Android 13+: ask the system to add the tile, so you don't have to hunt for it. */
+        const val HOW_TO = "Swipe down twice to open the quick panel, tap the pencil or +, and drag Wisperno into it."
+
+        /** Android 13+: ask the system to add the tile, so you don't have to hunt for it. Says what happened. */
         fun offer(c: Context) {
-            if (Build.VERSION.SDK_INT < 33) return
-            c.getSystemService(StatusBarManager::class.java)?.requestAddTileService(
-                ComponentName(c, ToggleTile::class.java), "Wisperno",
-                Icon.createWithResource(c, R.drawable.ic_stat_mic), c.mainExecutor) {}
+            fun say(m: String) = android.widget.Toast.makeText(c, m, android.widget.Toast.LENGTH_LONG).show()
+            if (Build.VERSION.SDK_INT < 33) return say(HOW_TO)
+            request(c, ::say)
+        }
+
+        @android.annotation.TargetApi(33)
+        private fun request(c: Context, say: (String) -> Unit) {
+            val sm = c.getSystemService(StatusBarManager::class.java) ?: return say(HOW_TO)
+            sm.requestAddTileService(ComponentName(c, ToggleTile::class.java), "Wisperno",
+                Icon.createWithResource(c, R.drawable.ic_stat_mic), c.mainExecutor) { result ->
+                when (result) {
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> say("Wisperno is now in your quick panel.")
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> say("Wisperno is already in your quick panel. If you can't see it, swipe to its next page.")
+                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> {}
+                    else -> say(HOW_TO)
+                }
+            }
         }
     }
 }
