@@ -782,7 +782,12 @@ class Transformer:
             flush()
             piece: List[str] = []
             piece_words = 0
-            for sentence in re.split(r"(?<=[.!?])\s+", para):
+            sentences: List[str] = []
+            for s in re.split(r"(?<=[.!?])\s+", para):
+                w = s.split()
+                # A "sentence" with no end punctuation (a looping "I am not sure, but I am not sure, ...") is hard-cut at words.
+                sentences += [" ".join(w[i:i + max_words]) for i in range(0, len(w), max_words)] if len(w) > max_words else [s]
+            for sentence in sentences:
                 n = len(sentence.split())
                 if piece and piece_words + n > max_words:
                     chunks.append((" ".join(piece), joiner))
@@ -988,10 +993,11 @@ class Transformer:
         if self.llm is None:
             return apply_profanity_filter(fallback_format(text), self.profanity_filter)
         self._use_adapter(True)
-        if len(text.split()) > CLEAN_CHUNK_WORDS:
+        chunks = self._split_into_chunks(text, CLEAN_CHUNK_WORDS) if len(text.split()) > CLEAN_CHUNK_WORDS else []
+        if len(chunks) > 1:  # >1 so a piece that can't be split further never calls clean() on itself again (RecursionError)
             # A long monologue is cleaned in sentence-aligned pieces so each call stays well inside the context window.
             parts, fell_back = [], False
-            for chunk, joiner in self._split_into_chunks(text, CLEAN_CHUNK_WORDS):
+            for chunk, joiner in chunks:
                 parts.append((joiner if parts else "") + self.clean(chunk))
                 fell_back = fell_back or self.last_fallback_applied
             self.last_fallback_applied = fell_back

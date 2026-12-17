@@ -73,6 +73,17 @@ def test_llm_error_falls_back_to_instant_cleanup() -> None:
     logger.success("PASS: LLM error -> fillers removed and list formatted anyway.")
 
 
+def test_long_text_without_sentence_ends_does_not_recurse() -> None:
+    logger.info("--- Testing a 900-word run with no full stops is cut into pieces, not recursed on ---")
+    t = _transformer("I am not sure.")
+    t._use_adapter = lambda on: None
+    t.adapter_active = False
+    looping = ("I am not sure, but " * 300).strip()  # one unbroken "sentence", 1200 words (Whisper looping on a monotone)
+    t.clean(looping)  # used to raise "maximum recursion depth exceeded"
+    assert t.llm.create_chat_completion.call_count >= 3, t.llm.create_chat_completion.call_count
+    logger.success("PASS: looping text cleaned in pieces")
+
+
 def test_short_clean_detection() -> None:
     from src.direct_formatter import is_short_and_clean
 
@@ -181,6 +192,7 @@ def run_all_tests() -> None:
     test_rejected_output_falls_back_to_instant_cleanup()
     test_llm_error_falls_back_to_instant_cleanup()
     test_short_clean_detection()
+    test_long_text_without_sentence_ends_does_not_recurse()
     test_worker_skips_llm_for_short_clean_polish()
     test_dictionary_spellings_reach_and_survive_the_llm()
     test_llm_dictation_default_and_cpu_mode()

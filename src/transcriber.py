@@ -93,6 +93,20 @@ def drop_prompt_leak(text: str, prompt: str) -> str:
     return "\n\n".join(kept)
 
 
+_RUNAWAY = re.compile(r"((?:\S+\s+){1,12}?)\1{3,}")
+
+
+def collapse_runaway_repeats(text: str) -> str:
+    """Whisper can loop on one phrase ("I am not sure, but I am not sure, but ..."). A phrase of up to 12 words that
+    repeats 4+ times in a row (and 12+ words in all, so "no no no no" survives) is cut back to two copies."""
+    def cut(m: "re.Match[str]") -> str:
+        unit = m.group(1)
+        reps = len(m.group(0)) // len(unit)
+        return unit * 2 if reps >= 4 and reps * len(unit.split()) >= 12 else m.group(0)
+
+    return _RUNAWAY.sub(cut, text)
+
+
 def is_no_speech_hallucination(text: str, prompt: str) -> bool:
     """For audio with (almost) no speech: is `text` one of Whisper's stock
     inventions, or a copy of the prompt?"""
@@ -196,6 +210,7 @@ class Transcriber:
                     pieces.append(chunk_text)
             full_text = " ".join(pieces).strip()
 
+        full_text = collapse_runaway_repeats(full_text)  # both the normal and the careful pass; temperature 0 can't retry a loop
         elapsed_ms = (time.perf_counter() - t0) * 1000
         logger.info(f"Transcribed {len(audio_array)/16000:.2f}s audio -> '{full_text}' [{elapsed_ms:.1f}ms]")
         return full_text
