@@ -4,7 +4,7 @@ You talk into your phone, your laptop writes it up with Wisperno's Whisper, and 
 on your phone in whatever app you're typing in. Your voice goes only to your own laptop, over
 Tailscale, encrypted with a key that only your phone and your laptop have.
 
-**You need:** the laptop on with **Wisperno Pro** running (version 1.13.0 or newer), and Tailscale on both
+**You need:** the laptop on with **Wisperno Pro** running (version 1.13.2 or newer), and Tailscale on both
 devices (same account).
 
 ---

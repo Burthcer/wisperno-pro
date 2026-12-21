@@ -127,6 +127,19 @@ def _goto(win, tab) -> None:
     win.findChild(QListWidget, "sidebarNav").setCurrentRow(win.stack.indexOf(tab))
 
 
+def _init_with_phone(phone_cls):
+    """MainWindow only lists Phone in the sidebar when the engine has phone support, so give the demo engine one."""
+    from src.ui.main_window import MainWindow
+
+    original = MainWindow.__init__
+
+    def init(self, engine, *args, **kwargs):
+        engine.phone = phone_cls()
+        original(self, engine, *args, **kwargs)
+
+    return init
+
+
 def dashboard_shots() -> None:
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
@@ -135,7 +148,12 @@ def dashboard_shots() -> None:
 
     app = QApplication.instance() or QApplication([])
     theme.load_fonts()
-    with mock.patch("src.recent_audio.has_audio", return_value=True):
+    from src.ui.main_window import MainWindow
+    from test_phone_history_view import _Phone
+
+    with mock.patch("src.recent_audio.has_audio", return_value=True), mock.patch(
+            "src.ui.main_window.PhoneTab", lambda engine: __import__("PySide6.QtWidgets").QtWidgets.QWidget()), mock.patch.object(
+            MainWindow, "__init__", _init_with_phone(_Phone)):
         app, win, engine = _build_main_window()
         _seed(engine)
         _demo_usage(engine)

@@ -536,6 +536,8 @@ class Transformer:
     Contextual text transformation engine using local GGUF models on CUDA.
     """
 
+    adapter_active = False  # default for stand-ins built without __init__ (tests); __init__ sets the real value
+
     def __init__(
         self, config: Optional[LLMConfig] = None, prompts: Optional[Dict[str, str]] = None,
         profanity_filter: str = "allow", vocabulary=None,

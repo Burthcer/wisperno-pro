@@ -2,10 +2,13 @@
 
 <h1 align="center">Wisperno Pro</h1>
 
-<p align="center"><b>Talk. It types. Nothing ever leaves your PC.</b></p>
+<p align="center"><b>Talk. It types. Your voice never leaves your own machines.</b></p>
+
+<p align="center"><a href="https://github.com/Burthcer/wisperno-pro/releases/latest"><b>Download for Windows and Android</b></a></p>
 
 <p align="center">
   <img alt="Windows 11" src="https://img.shields.io/badge/Windows-11-0078D6?logo=windows&logoColor=white">
+  <img alt="Android 8+" src="https://img.shields.io/badge/Android-8%2B-3DDC84?logo=android&logoColor=white">
   <img alt="Works offline" src="https://img.shields.io/badge/works-offline-success">
   <img alt="Private" src="https://img.shields.io/badge/your%20voice-stays%20on%20your%20PC-success">
   <img alt="License" src="https://img.shields.io/badge/license-MIT-blue">
@@ -13,7 +16,7 @@
 
 <p align="center"><img src="docs/images/hero.png" alt="Wisperno Pro" width="100%"></p>
 
-Wisperno Pro turns your voice into clean, typed text in any app on your Windows PC. It runs on your own graphics card, so it is fast, it works without internet, and your voice never goes anywhere.
+Wisperno Pro turns your voice into clean, typed text in any app on your Windows PC. It runs on your own graphics card, so it is fast and works without internet. No company ever gets your voice. There is an Android app too, which sends your speech only to your own laptop.
 
 ## Use it in three steps
 
@@ -92,6 +95,37 @@ For meetings and lectures: a small window that writes what it hears, as it hears
 
 ---
 
+## On your phone
+
+Talk into your Android phone, your own laptop writes it up, and the text appears in whatever app you are typing in. The connection runs over [Tailscale](https://tailscale.com) and is encrypted with a key only your two devices have.
+
+<p align="center">
+  <img src="mobile/screenshots/home.png" alt="Home screen" width="24%">
+  <img src="mobile/screenshots/history.png" alt="History on the phone" width="24%">
+  <img src="mobile/screenshots/transforms.png" alt="Transforms on the phone" width="24%">
+  <img src="mobile/screenshots/settings.png" alt="Phone settings" width="24%">
+</p>
+
+- **A floating bubble** over any app: tap to talk, tap to finish. Hold it for a panel with on/off, writing style, rewrite and your recent dictations.
+- **A voice keyboard**, if you would rather switch keyboards than use a bubble.
+- **On and off in one tap**: a switch in the app, a quick settings tile, a home screen widget and a second "Wisperno on/off" icon you can put in an edge panel. It is all one app, one APK.
+- **Laptop off?** Switch to *Phone only* and Android's offline speech recogniser takes over (Android 13+, less accurate).
+
+<p align="center">
+  <img src="mobile/screenshots/bubble_idle.png" alt="The floating bubble" width="24%">
+  <img src="mobile/screenshots/bubble_panel.png" alt="The bubble panel" width="24%">
+  <img src="mobile/screenshots/bubble_panel_rewrite.png" alt="Rewriting the text box from the bubble" width="24%">
+  <img src="mobile/screenshots/keyboard.png" alt="The voice keyboard" width="24%">
+</p>
+
+<p align="center"><img src="mobile/screenshots/widgets.png" alt="Home screen widgets" width="60%"></p>
+
+On the PC, the **Phone** page pairs your phone with a QR code and keeps its dictations apart from your PC history.
+
+<p align="center"><img src="mobile/screenshots/pc_phone_tab.png" alt="The Phone page on the PC" width="70%"></p>
+
+---
+
 ## Settings
 
 Tap a tab to see it.
@@ -154,46 +188,19 @@ You can change every shortcut in Settings.
 
 ## Install
 
-1. Download **all** the `WispernoPro-Setup` files from the [latest release](https://github.com/Burthcer/Wisperno/releases/latest) into **one folder** (one small `.exe` and four `.bin` files, about 6.1 GB together).
+**Windows**
+
+1. Download **all** the `WispernoPro-Setup` files from the [latest release](https://github.com/Burthcer/wisperno-pro/releases/latest) into **one folder** (one small `.exe` and four `.bin` files, about 6 GB together).
 2. Double-click the `.exe`.
 3. Press `Ctrl` + `Alt` and talk.
 
-**You need:** Windows 11, an NVIDIA graphics card with 6 GB or more of memory (the app uses about 4.2 GB of it), and about 7 GB of free space. The first start after installing can take a minute. After that you can talk a few seconds after it opens.
+**You need:** Windows 11, an NVIDIA graphics card with 6 GB or more of memory (the app uses about 4.2 GB of it), and about 7 GB of free space. The first start after installing can take a minute.
 
-It installs next to the original Wisperno without touching it.
+**Android** (optional)
 
-## What is new in 1.8.4
+Download `Wisperno-Phone-0.7.0.apk` from the same release and follow **[the phone setup guide](mobile/SETUP.md)** (about 10 minutes, once).
 
-- **No more black box at startup.** The pill used to show as a black rectangle for several seconds while the app started. It now draws itself straight away.
-- **The mic is ready sooner after launch.** The graphics-card check now runs after the microphone and shortcuts are up, not before.
-- **New dictations show up in History right away**, even when the dashboard is open beside the app you are dictating into. Before, they only appeared once you clicked into the dashboard.
-
-## What is new in 1.8.3
-
-- **Talk right after it opens.** The microphone and shortcuts are ready about a second after the pill appears, instead of after both AI models have finished loading. Anything you say while they load is typed the moment they are ready.
-- **Faster to load.** The speech model and the cleanup model now load at the same time instead of one after the other.
-
-## What is new in 1.8.2
-
-- **History opens instantly.** Opening it, switching between All, Dictations, Live Transcripts and Pinned, and searching used to freeze the window for several seconds. Now it takes about a fifth of a second, and older entries load as you scroll down.
-
-## What is new in 1.8.1
-
-- **The pill never freezes after a paste.** It used to stall for a second or two right after typing your text, and pressing the shortcut again in that moment did nothing. Now the next dictation starts the instant you press.
-- **No more square edge cutting the pill** while it shrinks back after a dictation.
-- **A paste that lands nowhere now always shows the card.** If the cursor was on a list item or a button instead of a text box, your text used to vanish silently.
-- **Lighter in the background.** History redraws only when you open the dashboard, and System Usage only measures while you are looking at it.
-
-## What is new in 1.8
-
-- **Auto-clean.** Every dictation now gets a light edit, like a careful editor would make, instead of being pasted almost raw. Spoken points become bullets and answers become a numbered list, automatically.
-- **Real lists.** In browsers, Notion and the Claude and ChatGPT apps, those bullets and numbers paste as real formatted lists. Everywhere else they paste as clean plain text.
-- **A smarter engine.** The cleanup now runs on Qwen3 4B, which actually follows the rules. The old small models often handed your text back untouched. It still fits in about 4 GB of graphics memory, and a normal dictation is cleaned in well under a second.
-- **The wand works.** Polish, Grammar Correct and the tones really rewrite the selected text now. If nothing is selected, or there is nothing to change, the pill tells you instead of doing nothing.
-- **A rebuilt pill.** No more flicker, jumps or cut-off square edges. Clicks land even over remote desktop. It uses no power while it sits still, and a message on it goes away when you click it.
-- **The "nothing was pasted" card only shows when nothing was pasted.** WhatsApp, Claude, ChatGPT and browsers no longer trigger it by mistake, and it closes the moment you press its ×.
-- **Recording stops only when you stop it.** The 5-second silence auto-stop is now off by default.
-- **A new look**: ink, cobalt, periwinkle and lime, with a comic-panel icon.
+Windows and Android may warn that the app is from an unknown developer: it is not signed by a store. The full source is here if you would rather build it yourself.
 
 ---
 

@@ -60,6 +60,9 @@ class Engine(QObject):
         pass
 
 
+import socket  # noqa: E402
+socket.gethostname = lambda: "MY-LAPTOP"  # screenshots are public: never show this PC's real name
+
 def main():
     app = QCoreApplication([])
     service = PhoneService(Engine())

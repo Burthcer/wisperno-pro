@@ -409,7 +409,7 @@ class EndToEndTest {
         fetchTransforms()
         seedHistory()
         fun shot(name: String) { Thread.sleep(2200); run("screencap -p /sdcard/Download/wp-$name.png") }
-        listOf(MainActivity.TAB_HOME to "home", MainActivity.TAB_TRANSFORMS to "transforms", MainActivity.TAB_SETTINGS to "settings").forEach { (tab, name) ->
+        listOf(MainActivity.TAB_HOME to "home", MainActivity.TAB_TRANSFORMS to "transforms", MainActivity.TAB_HISTORY to "history", MainActivity.TAB_SETTINGS to "settings").forEach { (tab, name) ->
             app.startActivity(Intent(app, MainActivity::class.java).putExtra(MainActivity.EXTRA_TAB, tab)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
             shot(name)
@@ -441,6 +441,8 @@ class EndToEndTest {
         device.findObject(By.text("Auto"))?.click()
         device.findObject(By.text("Rewrite the box"))?.click()
         shot("panel-rewrite")
+        device.pressBack()
+        shot("bubble")
     }
 
     private fun openApp() = app.startActivity(Intent(app, MainActivity::class.java)
