@@ -7,15 +7,9 @@ alongside Wisperno without changing or replacing it. Don't run both at the
 same time with the same hotkeys - Wisperno Pro warns you at startup if the
 original is running.
 
-## Why no `.exe` here
+## Just want to use it?
 
-This repository is source only. Wisperno's packaged portable build bundles
-PyTorch, CUDA/cuDNN, and CTranslate2's runtime - about 4.7GB, with several
-individual DLLs near or over 1GB each. GitHub hard-rejects any file over
-100MB without Git LFS, and the full runtime would exceed GitHub's free LFS
-quota outright, so it's excluded via `.gitignore` rather than committed.
-Build it yourself with `build_exe.py`/`wisperno.spec` (see below) if you
-want a standalone portable folder like the one this project ships day-to-day.
+Download the installer (and the optional Android app) from the [latest release](https://github.com/Burthcer/wisperno-pro/releases/latest) and see [Install in the README](README.md#install). The rest of this page is for running or building it from source.
 
 ## 1. Prerequisites
 
